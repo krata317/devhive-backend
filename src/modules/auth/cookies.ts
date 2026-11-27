@@ -27,6 +27,17 @@ export const setSessionCookies = (reply: FastifyReply, token: string): void => {
   });
 };
 
+/** Re-issues the session cookie with a fresh lifetime, leaving the CSRF cookie untouched. */
+export const refreshSessionCookie = (reply: FastifyReply, token: string): void => {
+  reply.setCookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: env.cookieSecure,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: maxAgeSeconds,
+  });
+};
+
 export const clearSessionCookies = (reply: FastifyReply): void => {
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
   reply.clearCookie(CSRF_COOKIE, { path: '/' });

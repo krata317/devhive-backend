@@ -20,7 +20,7 @@ CREATE TYPE "NotificationCategory" AS ENUM ('SOCIAL', 'ACCOUNT', 'COMMUNITY', 'C
 CREATE TYPE "EmailStatus" AS ENUM ('PENDING', 'SENT', 'FAILED', 'SIMULATED');
 
 -- CreateEnum
-CREATE TYPE "SourceKind" AS ENUM ('NEWS', 'EVENT', 'TRENDING');
+CREATE TYPE "SourceKind" AS ENUM ('NEWS', 'EVENT', 'TRENDING', 'PODCAST');
 
 -- CreateEnum
 CREATE TYPE "AuditActor" AS ENUM ('ADMIN', 'SYSTEM');
@@ -40,8 +40,8 @@ CREATE TABLE "User" (
     "about" TEXT,
     "avatarFileId" TEXT,
     "socialLinks" JSONB,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "User_pkey" PRIMARY KEY ("id")
 );
@@ -54,10 +54,10 @@ CREATE TABLE "UserSettings" (
     "accentColor" TEXT NOT NULL DEFAULT 'violet',
     "newsOrder" TEXT[] DEFAULT ARRAY['trending', 'ai', 'security', 'leaders', 'india']::TEXT[],
     "eventsOrder" TEXT[] DEFAULT ARRAY['hackathons', 'contests', 'ctf']::TEXT[],
-    "trendingOrder" TEXT[] DEFAULT ARRAY['youtube', 'repositories', 'models', 'datasets', 'papers', 'podcasts']::TEXT[],
+    "trendingOrder" TEXT[] DEFAULT ARRAY['youtube', 'repositories', 'models', 'datasets', 'papers']::TEXT[],
     "profileVisibility" JSONB NOT NULL DEFAULT '{"about":true,"socialLinks":true,"followers":true,"following":true}',
     "notificationPrefs" JSONB NOT NULL DEFAULT '{"social":{"onPlatform":true,"email":false},"account":{"onPlatform":true,"email":true},"community":{"onPlatform":false,"email":false},"content":{"onPlatform":true,"email":false}}',
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "UserSettings_pkey" PRIMARY KEY ("id")
 );
@@ -67,9 +67,9 @@ CREATE TABLE "Session" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "tokenHash" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "lastUsedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "lastUsedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "ipHash" TEXT,
     "userAgent" TEXT,
 
@@ -81,9 +81,9 @@ CREATE TABLE "AdminUser" (
     "id" TEXT NOT NULL,
     "username" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    "lastLoginAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+    "lastLoginAt" TIMESTAMPTZ(3),
 
     CONSTRAINT "AdminUser_pkey" PRIMARY KEY ("id")
 );
@@ -93,9 +93,9 @@ CREATE TABLE "AdminSession" (
     "id" TEXT NOT NULL,
     "adminId" TEXT NOT NULL,
     "tokenHash" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "lastUsedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "lastUsedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AdminSession_pkey" PRIMARY KEY ("id")
 );
@@ -106,12 +106,12 @@ CREATE TABLE "EmailOtp" (
     "emailNormalized" TEXT NOT NULL,
     "purpose" "OtpPurpose" NOT NULL,
     "codeHash" TEXT NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "consumedAt" TIMESTAMP(3),
-    "invalidatedAt" TIMESTAMP(3),
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "consumedAt" TIMESTAMPTZ(3),
+    "invalidatedAt" TIMESTAMPTZ(3),
     "attempts" INTEGER NOT NULL DEFAULT 0,
     "ipHash" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "EmailOtp_pkey" PRIMARY KEY ("id")
 );
@@ -121,9 +121,9 @@ CREATE TABLE "PendingRegistration" (
     "id" TEXT NOT NULL,
     "emailNormalized" TEXT NOT NULL,
     "tokenHash" TEXT NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "consumedAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "consumedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PendingRegistration_pkey" PRIMARY KEY ("id")
 );
@@ -133,9 +133,9 @@ CREATE TABLE "PasswordResetToken" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "tokenHash" TEXT NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "consumedAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "consumedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PasswordResetToken_pkey" PRIMARY KEY ("id")
 );
@@ -146,9 +146,9 @@ CREATE TABLE "LoginAttempt" (
     "identifierHash" TEXT NOT NULL,
     "ipHash" TEXT NOT NULL,
     "failCount" INTEGER NOT NULL DEFAULT 0,
-    "windowStart" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "lockedUntil" TIMESTAMP(3),
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "windowStart" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lockedUntil" TIMESTAMPTZ(3),
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "LoginAttempt_pkey" PRIMARY KEY ("id")
 );
@@ -158,8 +158,8 @@ CREATE TABLE "RateCounter" (
     "id" TEXT NOT NULL,
     "key" TEXT NOT NULL,
     "count" INTEGER NOT NULL DEFAULT 0,
-    "windowStart" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "windowStart" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "RateCounter_pkey" PRIMARY KEY ("id")
 );
@@ -178,9 +178,10 @@ CREATE TABLE "Post" (
     "replyCount" INTEGER NOT NULL DEFAULT 0,
     "visibility" "Visibility" NOT NULL DEFAULT 'VISIBLE',
     "isEdited" BOOLEAN NOT NULL DEFAULT false,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    "deletedAt" TIMESTAMP(3),
+    "version" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+    "deletedAt" TIMESTAMPTZ(3),
 
     CONSTRAINT "Post_pkey" PRIMARY KEY ("id")
 );
@@ -196,9 +197,9 @@ CREATE TABLE "Reply" (
     "excerpt" TEXT NOT NULL DEFAULT '',
     "depth" INTEGER NOT NULL DEFAULT 1,
     "visibility" "Visibility" NOT NULL DEFAULT 'VISIBLE',
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    "deletedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+    "deletedAt" TIMESTAMPTZ(3),
 
     CONSTRAINT "Reply_pkey" PRIMARY KEY ("id")
 );
@@ -209,8 +210,8 @@ CREATE TABLE "Vote" (
     "postId" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "value" INTEGER NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "Vote_pkey" PRIMARY KEY ("id")
 );
@@ -220,7 +221,7 @@ CREATE TABLE "Follow" (
     "id" TEXT NOT NULL,
     "followerId" TEXT NOT NULL,
     "followingId" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Follow_pkey" PRIMARY KEY ("id")
 );
@@ -230,7 +231,7 @@ CREATE TABLE "Block" (
     "id" TEXT NOT NULL,
     "blockerId" TEXT NOT NULL,
     "blockedId" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Block_pkey" PRIMARY KEY ("id")
 );
@@ -240,10 +241,11 @@ CREATE TABLE "Report" (
     "id" TEXT NOT NULL,
     "postId" TEXT NOT NULL,
     "reporterId" TEXT NOT NULL,
+    "postVersion" INTEGER NOT NULL DEFAULT 0,
     "reason" "ReportReason" NOT NULL,
     "details" TEXT,
     "caseId" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Report_pkey" PRIMARY KEY ("id")
 );
@@ -251,23 +253,24 @@ CREATE TABLE "Report" (
 -- CreateTable
 CREATE TABLE "ModerationCase" (
     "id" TEXT NOT NULL,
-    "postId" TEXT NOT NULL,
+    "postId" TEXT,
+    "postTitle" TEXT,
     "status" "ModerationStatus" NOT NULL DEFAULT 'PENDING_PROVIDER',
     "flagged" BOOLEAN,
     "providerCategories" JSONB,
     "providerScores" JSONB,
     "appealTokenHash" TEXT,
-    "appealExpiresAt" TIMESTAMP(3),
-    "appealUsedAt" TIMESTAMP(3),
-    "appealedAt" TIMESTAMP(3),
+    "appealExpiresAt" TIMESTAMPTZ(3),
+    "appealUsedAt" TIMESTAMPTZ(3),
+    "appealedAt" TIMESTAMPTZ(3),
     "appealMessage" TEXT,
-    "decidedAt" TIMESTAMP(3),
+    "decidedAt" TIMESTAMPTZ(3),
     "decisionNote" TEXT,
     "adminId" TEXT,
     "lastError" TEXT,
     "attempts" INTEGER NOT NULL DEFAULT 0,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "ModerationCase_pkey" PRIMARY KEY ("id")
 );
@@ -278,9 +281,9 @@ CREATE TABLE "Warning" (
     "userId" TEXT NOT NULL,
     "caseId" TEXT,
     "reason" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "revokedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "revokedAt" TIMESTAMPTZ(3),
 
     CONSTRAINT "Warning_pkey" PRIMARY KEY ("id")
 );
@@ -290,11 +293,11 @@ CREATE TABLE "Ban" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "reason" TEXT NOT NULL,
-    "startsAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "endsAt" TIMESTAMP(3),
+    "startsAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "endsAt" TIMESTAMPTZ(3),
     "permanent" BOOLEAN NOT NULL DEFAULT false,
-    "liftedAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "liftedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Ban_pkey" PRIMARY KEY ("id")
 );
@@ -308,9 +311,9 @@ CREATE TABLE "Notification" (
     "title" TEXT NOT NULL,
     "body" TEXT NOT NULL,
     "data" JSONB,
-    "readAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "readAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "Notification_pkey" PRIMARY KEY ("id")
 );
@@ -325,8 +328,8 @@ CREATE TABLE "EmailDelivery" (
     "attempts" INTEGER NOT NULL DEFAULT 0,
     "lastError" TEXT,
     "userId" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "sentAt" TIMESTAMPTZ(3),
 
     CONSTRAINT "EmailDelivery_pkey" PRIMARY KEY ("id")
 );
@@ -335,10 +338,10 @@ CREATE TABLE "EmailDelivery" (
 CREATE TABLE "AccountDeletionRequest" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
-    "requestedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "scheduledFor" TIMESTAMP(3) NOT NULL,
-    "cancelledAt" TIMESTAMP(3),
-    "completedAt" TIMESTAMP(3),
+    "requestedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "scheduledFor" TIMESTAMPTZ(3) NOT NULL,
+    "cancelledAt" TIMESTAMPTZ(3),
+    "completedAt" TIMESTAMPTZ(3),
 
     CONSTRAINT "AccountDeletionRequest_pkey" PRIMARY KEY ("id")
 );
@@ -348,8 +351,8 @@ CREATE TABLE "EmailRestriction" (
     "id" TEXT NOT NULL,
     "emailHash" TEXT NOT NULL,
     "reason" TEXT NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "EmailRestriction_pkey" PRIMARY KEY ("id")
 );
@@ -364,7 +367,7 @@ CREATE TABLE "FileObject" (
     "height" INTEGER,
     "purpose" "FilePurpose" NOT NULL DEFAULT 'AVATAR',
     "ownerId" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "FileObject_pkey" PRIMARY KEY ("id")
 );
@@ -378,8 +381,8 @@ CREATE TABLE "LinkPreviewCache" (
     "description" TEXT,
     "imageUrl" TEXT,
     "siteName" TEXT,
-    "fetchedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "fetchedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "LinkPreviewCache_pkey" PRIMARY KEY ("id")
 );
@@ -393,14 +396,14 @@ CREATE TABLE "ExternalSource" (
     "section" TEXT NOT NULL,
     "url" TEXT NOT NULL,
     "enabled" BOOLEAN NOT NULL DEFAULT true,
-    "lastAttemptAt" TIMESTAMP(3),
-    "lastSuccessAt" TIMESTAMP(3),
+    "lastAttemptAt" TIMESTAMPTZ(3),
+    "lastSuccessAt" TIMESTAMPTZ(3),
     "responseTimeMs" INTEGER,
     "consecutiveFailures" INTEGER NOT NULL DEFAULT 0,
     "lastError" TEXT,
-    "nextRetryAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "nextRetryAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "ExternalSource_pkey" PRIMARY KEY ("id")
 );
@@ -417,11 +420,11 @@ CREATE TABLE "ExternalItem" (
     "summary" TEXT,
     "imageUrl" TEXT,
     "author" TEXT,
-    "publishedAt" TIMESTAMP(3),
-    "startsAt" TIMESTAMP(3),
-    "endsAt" TIMESTAMP(3),
+    "publishedAt" TIMESTAMPTZ(3),
+    "startsAt" TIMESTAMPTZ(3),
+    "endsAt" TIMESTAMPTZ(3),
     "metadata" JSONB,
-    "fetchedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "fetchedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ExternalItem_pkey" PRIMARY KEY ("id")
 );
@@ -432,7 +435,7 @@ CREATE TABLE "Mention" (
     "postId" TEXT,
     "replyId" TEXT,
     "userId" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Mention_pkey" PRIMARY KEY ("id")
 );
@@ -447,7 +450,7 @@ CREATE TABLE "AuditLog" (
     "targetId" TEXT,
     "metadata" JSONB,
     "ipHash" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AuditLog_pkey" PRIMARY KEY ("id")
 );
@@ -456,8 +459,8 @@ CREATE TABLE "AuditLog" (
 CREATE TABLE "WorkerHeartbeat" (
     "id" TEXT NOT NULL,
     "workerId" TEXT NOT NULL,
-    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "lastSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "startedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastSeenAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "meta" JSONB,
 
     CONSTRAINT "WorkerHeartbeat_pkey" PRIMARY KEY ("id")
@@ -563,7 +566,7 @@ CREATE UNIQUE INDEX "Block_blockerId_blockedId_key" ON "Block"("blockerId", "blo
 CREATE INDEX "Report_caseId_idx" ON "Report"("caseId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Report_postId_reporterId_key" ON "Report"("postId", "reporterId");
+CREATE UNIQUE INDEX "Report_postId_reporterId_postVersion_key" ON "Report"("postId", "reporterId", "postVersion");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ModerationCase_appealTokenHash_key" ON "ModerationCase"("appealTokenHash");
@@ -656,7 +659,7 @@ ALTER TABLE "PasswordResetToken" ADD CONSTRAINT "PasswordResetToken_userId_fkey"
 ALTER TABLE "Post" ADD CONSTRAINT "Post_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Post" ADD CONSTRAINT "Post_repostOfId_fkey" FOREIGN KEY ("repostOfId") REFERENCES "Post"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Post" ADD CONSTRAINT "Post_repostOfId_fkey" FOREIGN KEY ("repostOfId") REFERENCES "Post"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Reply" ADD CONSTRAINT "Reply_postId_fkey" FOREIGN KEY ("postId") REFERENCES "Post"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -695,7 +698,7 @@ ALTER TABLE "Report" ADD CONSTRAINT "Report_reporterId_fkey" FOREIGN KEY ("repor
 ALTER TABLE "Report" ADD CONSTRAINT "Report_caseId_fkey" FOREIGN KEY ("caseId") REFERENCES "ModerationCase"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ModerationCase" ADD CONSTRAINT "ModerationCase_postId_fkey" FOREIGN KEY ("postId") REFERENCES "Post"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ModerationCase" ADD CONSTRAINT "ModerationCase_postId_fkey" FOREIGN KEY ("postId") REFERENCES "Post"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Warning" ADD CONSTRAINT "Warning_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

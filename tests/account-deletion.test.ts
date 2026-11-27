@@ -106,7 +106,7 @@ describe('account deletion', () => {
     const cancel = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/account-deletion/cancel',
-      headers: bearer(jar.bnb_session ?? ''),
+      headers: bearer(jar.devhive_session ?? ''),
     });
     expect(cancel.statusCode).toBe(200);
 
@@ -124,6 +124,7 @@ describe('account deletion', () => {
 
   it('anonymises content and releases the username after the recovery period', async () => {
     const user = await createUser({ username: 'deleteme', displayName: 'Soon Gone' });
+    const reader = await createUser({ username: 'reader' });
     const app = await getApp();
     const post = await createPost(app, user.token, { title: 'Keep this', text: 'Public content' });
 
@@ -144,9 +145,13 @@ describe('account deletion', () => {
     expect(storedPost?.authorDeleted).toBe(true);
     expect(storedPost?.title).toBe('Keep this');
 
-    const detail = await app.inject({ method: 'GET', url: `/api/v1/posts/${post.id}` });
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${post.id}`,
+      headers: bearer(reader.token),
+    });
     expect(detail.statusCode).toBe(200);
-    expect(detail.json().data.author.displayName).toBe('Squashed Bug');
+    expect(detail.json().data.author.displayName).toBe('Developer 404');
     expect(detail.json().data.author.id).toBeNull();
     expect(detail.json().data.author.deleted).toBe(true);
     expect(detail.json().data.author.username).toBeNull();

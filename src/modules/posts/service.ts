@@ -736,9 +736,19 @@ export const listReplies = async (
 ): Promise<ReturnType<typeof toReplyDto>[]> => {
   const post = await prisma.post.findUnique({
     where: { id: postId },
-    select: { id: true, visibility: true, deletedAt: true },
+    select: { id: true, authorId: true, visibility: true, deletedAt: true },
   });
   if (!post || post.deletedAt || post.visibility === 'REMOVED') throw notFound('Post not found');
+
+  // A hidden post is only readable by its author, so its replies follow the same rule.
+  if (post.visibility === 'HIDDEN' && post.authorId !== viewerId) {
+    throw notFound('Post not found');
+  }
+  if (post.authorId && viewerId) {
+    await assertNotBlocked(viewerId, post.authorId).catch(() => {
+      throw notFound('Post not found');
+    });
+  }
 
   const replies = await prisma.reply.findMany({
     where: { postId, visibility: 'VISIBLE', deletedAt: null },

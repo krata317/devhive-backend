@@ -10,10 +10,7 @@ export interface PodcastSourceConfig {
   url: string;
 }
 
-/**
- * One section per publisher. The section slug is derived from the existing source key
- * (`podcast-changelog` -> `changelog`) so stored records migrate without a lookup table.
- */
+/** One section per publisher. The section slug matches the feed's own short name. */
 export const PODCAST_SOURCE_CONFIG: PodcastSourceConfig[] = [
   {
     key: 'podcast-changelog',

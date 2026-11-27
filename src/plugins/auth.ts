@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Session, User } from '@prisma/client';
 import { AppError } from '../lib/errors.js';
-import { resolveSession } from '../modules/auth/session.js';
-import { readCsrfCookie, CSRF_HEADER_NAME } from '../modules/auth/cookies.js';
+import { resolveSession, extendSessionIfNeeded } from '../modules/auth/session.js';
+import { readCsrfCookie, refreshSessionCookie, CSRF_HEADER_NAME } from '../modules/auth/cookies.js';
 import { SESSION_COOKIE } from '../config/constants.js';
 import { safeEqual } from '../lib/crypto.js';
 
@@ -51,7 +51,7 @@ const assertCsrf = (request: FastifyRequest): void => {
 export const registerAuth = (app: FastifyInstance): void => {
   app.decorateRequest('auth', null);
 
-  app.decorate('authenticate', async (request: FastifyRequest) => {
+  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
     const extracted = extractToken(request);
     if (!extracted) {
       throw new AppError('UNAUTHORIZED', 'Authentication required');
@@ -66,10 +66,15 @@ export const registerAuth = (app: FastifyInstance): void => {
       assertCsrf(request);
     }
 
-    request.auth = { user: resolved.user, session: resolved.session, via: extracted.via };
+    const { session, extended } = await extendSessionIfNeeded(resolved.session);
+    if (extended && extracted.via === 'cookie') {
+      refreshSessionCookie(reply, extracted.token);
+    }
+
+    request.auth = { user: resolved.user, session, via: extracted.via };
   });
 
-  app.decorate('optionalAuthenticate', async (request: FastifyRequest) => {
+  app.decorate('optionalAuthenticate', async (request: FastifyRequest, reply: FastifyReply) => {
     const extracted = extractToken(request);
     if (!extracted) return;
     const resolved = await resolveSession(extracted.token);
@@ -81,7 +86,13 @@ export const registerAuth = (app: FastifyInstance): void => {
         return;
       }
     }
-    request.auth = { user: resolved.user, session: resolved.session, via: extracted.via };
+
+    const { session, extended } = await extendSessionIfNeeded(resolved.session);
+    if (extended && extracted.via === 'cookie') {
+      refreshSessionCookie(reply, extracted.token);
+    }
+
+    request.auth = { user: resolved.user, session, via: extracted.via };
   });
 };
 

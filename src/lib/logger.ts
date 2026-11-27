@@ -22,7 +22,7 @@ const redactPaths = [
 export const logger = pino({
   level: env.isTest ? 'silent' : env.LOG_LEVEL,
   redact: { paths: redactPaths, censor: '[redacted]' },
-  base: { service: 'buzz-and-bugs-api' },
+  base: { service: 'devhive-api' },
   transport:
     env.isProduction || env.isTest
       ? undefined

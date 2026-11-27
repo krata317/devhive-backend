@@ -10,7 +10,7 @@ export default function globalSetup(): void {
   }
 
   const derived = new URL(base);
-  derived.pathname = '/bnb_test';
+  derived.pathname = '/devhive_test';
   const configured = process.env.TEST_DATABASE_URL?.trim();
   const databaseUrl = configured && configured.length > 0 ? configured : derived.toString();
 

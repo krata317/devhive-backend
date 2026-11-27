@@ -30,10 +30,10 @@ export const RESERVED_USERNAMES = new Set([
   'root',
   'support',
   'deleted',
-  'squashedbug',
-  'squashed',
+  'developer404',
   'buzz',
   'bugs',
+  'devhive',
   'api',
   'system',
   'moderator',
@@ -89,7 +89,7 @@ const invalidateOtps = async (emailNormalized: string, purpose: OtpPurpose): Pro
   });
 };
 
-const issueOtp = async (
+export const issueOtp = async (
   emailNormalized: string,
   purpose: OtpPurpose,
   ip: string | undefined,
@@ -108,7 +108,7 @@ const issueOtp = async (
   return code;
 };
 
-const enforceOtpRequestLimits = async (
+export const enforceOtpRequestLimits = async (
   emailNormalized: string,
   scope: string,
   ip: string | undefined,
@@ -145,7 +145,7 @@ interface OtpCheckResult {
   reason?: 'missing' | 'expired' | 'attempts' | 'mismatch';
 }
 
-const verifyOtpCode = async (
+export const verifyOtpCode = async (
   emailNormalized: string,
   purpose: OtpPurpose,
   code: string,
@@ -262,8 +262,8 @@ export const createBugAvatar = async (seed: string): Promise<string | null> => {
 };
 
 /**
- * Every account carries a generated bug avatar. Accounts without one — imported rows, a reset
- * that ran before storage was available — are repaired here using the registration path.
+ * Every account carries a generated bug avatar. If storage was unavailable during registration
+ * the account is left without one; this repairs those accounts using the registration path.
  */
 export const backfillMissingAvatars = async (limit = 100): Promise<number> => {
   const users = await prisma.user.findMany({
@@ -815,4 +815,182 @@ export const expireOtps = async (): Promise<number> => {
     where: { expiresAt: { lt: addMinutes(new Date(), -60) } },
   });
   return result.count;
+};
+
+/**
+ * Starts an email change. The code goes to the *new* address, so a typo cannot lock the owner
+ * out, and the old address keeps working until the code is confirmed.
+ */
+export const requestEmailChange = async (input: {
+  userId: string;
+  email: string;
+  ip?: string;
+}): Promise<void> => {
+  const email = input.email.trim();
+  const normalized = normalizeEmail(email);
+
+  const current = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: { emailNormalized: true },
+  });
+  if (!current) throw notFound('Account not found');
+  if (current.emailNormalized === normalized) {
+    throw conflict('That is already the email address on this account');
+  }
+
+  const taken = await prisma.user.findUnique({
+    where: { emailNormalized: normalized },
+    select: { id: true },
+  });
+  if (taken) throw conflict('That email address is already in use');
+
+  await enforceOtpRequestLimits(normalized, 'email-change', input.ip);
+  const code = await issueOtp(normalized, 'EMAIL_CHANGE', input.ip);
+
+  await sendTransactionalEmail({
+    to: email,
+    template: 'otp-email-change',
+    params: { code, expiresInMinutes: OTP_TTL_MINUTES },
+  });
+};
+
+export const completeEmailChange = async (input: {
+  userId: string;
+  sessionId: string;
+  email: string;
+  code: string;
+}): Promise<{ email: string }> => {
+  const email = input.email.trim();
+  const normalized = normalizeEmail(email);
+
+  const result = await verifyOtpCode(normalized, 'EMAIL_CHANGE', input.code);
+  if (!result.ok) {
+    if (result.reason === 'attempts') {
+      throw rateLimited('Too many incorrect codes. Request a new one.', 15 * 60);
+    }
+    throw new AppError('BAD_REQUEST', 'That code is invalid or has expired');
+  }
+
+  const taken = await prisma.user.findUnique({
+    where: { emailNormalized: normalized },
+    select: { id: true },
+  });
+  if (taken && taken.id !== input.userId) {
+    throw conflict('That email address is already in use');
+  }
+
+  const user = await prisma.user.update({
+    where: { id: input.userId },
+    data: { email, emailNormalized: normalized },
+    select: { email: true },
+  });
+
+  // Other devices must sign in again with the new address; this session stays valid.
+  await revokeAllSessions(input.userId, input.sessionId);
+  return { email: user.email };
+};
+
+/** Everything the account owns, in a shape meant to be handed straight to the user. */
+export const exportAccountData = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      email: true,
+      username: true,
+      displayName: true,
+      about: true,
+      socialLinks: true,
+      createdAt: true,
+      settings: {
+        select: {
+          displayMode: true,
+          accentColor: true,
+          newsOrder: true,
+          eventsOrder: true,
+          trendingOrder: true,
+          profileVisibility: true,
+          notificationPrefs: true,
+        },
+      },
+    },
+  });
+  if (!user) throw notFound('Account not found');
+
+  const [posts, replies, votes, following, followers, blocking, blockedBy, warnings, bans] =
+    await Promise.all([
+      prisma.post.findMany({
+        where: { authorId: userId, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          content: true,
+          excerpt: true,
+          kind: true,
+          score: true,
+          replyCount: true,
+          visibility: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      prisma.reply.findMany({
+        where: { authorId: userId, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, postId: true, parentId: true, content: true, createdAt: true },
+      }),
+      prisma.vote.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+        select: { postId: true, value: true, createdAt: true },
+      }),
+      prisma.follow.findMany({
+        where: { followerId: userId },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true, following: { select: { username: true } } },
+      }),
+      prisma.follow.findMany({
+        where: { followingId: userId },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true, follower: { select: { username: true } } },
+      }),
+      prisma.block.findMany({
+        where: { blockerId: userId },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true, blocked: { select: { username: true } } },
+      }),
+      prisma.block.findMany({
+        where: { blockedId: userId },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true, blocker: { select: { username: true } } },
+      }),
+      prisma.warning.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+        select: { reason: true, createdAt: true, expiresAt: true, revokedAt: true },
+      }),
+      prisma.ban.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+        select: { reason: true, startsAt: true, endsAt: true, permanent: true, liftedAt: true },
+      }),
+    ]);
+
+  return {
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    account: user,
+    posts,
+    replies,
+    votes,
+    following: following.map((row) => ({
+      username: row.following.username,
+      since: row.createdAt,
+    })),
+    followers: followers.map((row) => ({ username: row.follower.username, since: row.createdAt })),
+    blocking: blocking.map((row) => ({ username: row.blocked.username, since: row.createdAt })),
+    blockedBy: blockedBy.map((row) => ({ username: row.blocker.username, since: row.createdAt })),
+    moderation: { warnings, bans },
+  };
 };

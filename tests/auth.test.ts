@@ -48,8 +48,8 @@ describe('authentication', () => {
     expect(body.user.email).toBe('ada@example.com');
 
     const cookies = cookiesFrom(complete);
-    expect(cookies.bnb_session).toBeTruthy();
-    expect(cookies.bnb_csrf).toBeTruthy();
+    expect(cookies.devhive_session).toBeTruthy();
+    expect(cookies.devhive_csrf).toBeTruthy();
 
     const stored = await prisma.user.findUnique({ where: { usernameLower: 'ada' } });
     expect(stored?.passwordHash).toMatch(/^\$argon2id\$/);
@@ -420,7 +420,7 @@ describe('authentication', () => {
     const withToken = await app.inject({
       method: 'POST',
       url: '/api/v1/posts',
-      headers: { cookie, 'x-csrf-token': jar.bnb_csrf ?? '' },
+      headers: { cookie, 'x-csrf-token': jar.devhive_csrf ?? '' },
       payload: {
         title: 'Hello',
         content: {

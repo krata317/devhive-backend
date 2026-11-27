@@ -4,8 +4,8 @@ import { resetDatabase } from './setup.js';
 import { bearer, cookiesFrom, createPost, createUser, getApp } from './helpers/app.js';
 import { hashPassword, verifyPassword } from '../src/modules/auth/password.js';
 import { writeHeartbeat } from '../src/jobs/worker.js';
+import { ADMIN_USERNAME } from '../src/config/constants.js';
 
-const ADMIN_USERNAME = 'operator';
 const ADMIN_PASSWORD = 'admin-password-123';
 
 const bootstrapAdmin = async (): Promise<void> => {
@@ -27,7 +27,7 @@ const loginAdmin = async (password = ADMIN_PASSWORD) => {
     cookie: Object.entries(jar)
       .map(([name, value]) => `${name}=${value}`)
       .join('; '),
-    csrf: jar.bnb_admin_csrf ?? '',
+    csrf: jar.devhive_admin_csrf ?? '',
   };
 };
 
@@ -60,7 +60,7 @@ describe('admin', () => {
     const valid = await loginAdmin();
     expect(valid.response.statusCode).toBe(200);
     expect(valid.response.json().data.admin.username).toBe(ADMIN_USERNAME);
-    expect(valid.cookie).toContain('bnb_admin_session');
+    expect(valid.cookie).toContain('devhive_admin_session');
 
     const session = await prisma.adminSession.count();
     expect(session).toBe(1);

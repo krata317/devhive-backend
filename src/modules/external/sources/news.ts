@@ -7,8 +7,6 @@ export interface FeedSourceConfig {
   name: string;
   section: string;
   url: string;
-  /** Tried in order when the primary URL fails (for example after a publisher changes it). */
-  fallbacks?: string[];
 }
 
 export const createFeedAdapter = (config: FeedSourceConfig): SourceAdapter => ({
@@ -18,23 +16,11 @@ export const createFeedAdapter = (config: FeedSourceConfig): SourceAdapter => ({
   section: config.section,
   url: config.url,
   async fetchItems(): Promise<RawExternalItem[]> {
-    const candidates = [config.url, ...(config.fallbacks ?? [])];
-    let lastError: Error | null = null;
-
-    for (const url of candidates) {
-      try {
-        const response = await safeFetch(url, { timeoutMs: 15_000, maxBytes: 3 * 1024 * 1024 });
-        if (response.status !== 200) {
-          throw new Error(`${config.name} responded with HTTP ${response.status}`);
-        }
-        const parsed = parseFeed(response.body, config.key);
-        return parsed.items;
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error(String(error));
-      }
+    const response = await safeFetch(config.url, { timeoutMs: 15_000, maxBytes: 3 * 1024 * 1024 });
+    if (response.status !== 200) {
+      throw new Error(`${config.name} responded with HTTP ${response.status}`);
     }
-
-    throw lastError ?? new Error(`${config.name} could not be fetched`);
+    return parseFeed(response.body, config.key).items;
   },
 });
 
@@ -55,9 +41,7 @@ export const NEWS_SOURCE_CONFIG: FeedSourceConfig[] = [
     key: 'theregister',
     name: 'The Register',
     section: 'trending',
-    url: 'https://www.theregister.com/headlines.ato',
-    // The documented ".ato" path now returns 404; the Atom feed is the same content.
-    fallbacks: ['https://www.theregister.com/headlines.atom'],
+    url: 'https://www.theregister.com/headlines.atom',
   },
 
   {

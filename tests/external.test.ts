@@ -225,6 +225,22 @@ describe('external content', () => {
     expect(after.map((item) => item.externalId)).toEqual(['fake-source:keep']);
   });
 
+  it('keeps the previous snapshot when a source returns nothing', async () => {
+    await ensureSources();
+    const item: RawExternalItem = {
+      externalId: 'fake-source:only',
+      title: 'Only story',
+      url: 'https://example.com/only',
+      publishedAt: new Date(),
+    };
+    await refreshSource(adapterWith([item]), { force: true });
+    expect(await prisma.externalItem.count({ where: { sourceKey: 'fake-source' } })).toBe(1);
+
+    const result = await refreshSource(adapterWith([]), { force: true });
+    expect(result.status).toBe('failed');
+    expect(await prisma.externalItem.count({ where: { sourceKey: 'fake-source' } })).toBe(1);
+  });
+
   it('serves a stable newest-first order without shuffling', async () => {
     await ensureSources();
     const items: RawExternalItem[] = Array.from({ length: 12 }, (_, index) => ({
@@ -238,13 +254,11 @@ describe('external content', () => {
     const first = await paginateSection({
       kind: 'NEWS',
       section: 'trending',
-      offset: 0,
       limit: 4,
     });
     const again = await paginateSection({
       kind: 'NEWS',
       section: 'trending',
-      offset: 0,
       limit: 4,
     });
 
@@ -261,8 +275,8 @@ describe('external content', () => {
     const second = await paginateSection({
       kind: 'NEWS',
       section: 'trending',
-      offset: 4,
       limit: 4,
+      cursor: first.nextCursor ?? undefined,
     });
     expect(second.items.map((item) => item.title)).toEqual([
       'Story 4',
@@ -312,7 +326,6 @@ describe('external content', () => {
     const page = await paginateSection({
       kind: 'EVENT',
       section: 'ctf',
-      offset: 0,
       limit: 5,
     });
 
@@ -347,10 +360,11 @@ describe('external content', () => {
     expect(list.json().meta.total).toBe(6);
     expect(list.json().meta.hasMore).toBe(true);
 
-    const seed = list.json().meta.seed as string;
+    const cursor = list.json().meta.nextCursor as string;
+    expect(cursor).toBeTruthy();
     const next = await app.inject({
       method: 'GET',
-      url: `/api/v1/news/trending?limit=3&offset=3&seed=${seed}`,
+      url: `/api/v1/news/trending?limit=3&cursor=${encodeURIComponent(cursor)}`,
     });
     expect(next.statusCode).toBe(200);
     const ids = [...list.json().data, ...next.json().data].map((item: { id: string }) => item.id);

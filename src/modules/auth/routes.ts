@@ -7,12 +7,15 @@ import { clearSessionCookies, setSessionCookies } from './cookies.js';
 import {
   cancelAccountDeletion,
   changePassword,
+  completeEmailChange,
   completePasswordReset,
   completeRegistration,
   confirmAccountDeletion,
+  exportAccountData,
   getPendingDeletion,
   login,
   requestAccountDeletionOtp,
+  requestEmailChange,
   requestPasswordReset,
   requestRegistrationOtp,
   verifyPasswordResetOtp,
@@ -371,6 +374,74 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       const result = await completePasswordReset(request.body);
       clearSessionCookies(reply);
       return sendData(reply, result);
+    },
+  );
+
+  app.post(
+    '/auth/email/request',
+    {
+      preHandler: app.authenticate,
+      config: { rateLimit: { max: 5, timeWindow: '1 hour' } },
+      schema: {
+        tags: ['Authentication'],
+        summary: 'Start an email change (sends a code to the new address)',
+        body: z.object({ email: emailSchema }),
+      },
+    },
+    async (request, reply) => {
+      const auth = requireUser(request);
+      await requestEmailChange({
+        userId: auth.user.id,
+        email: request.body.email,
+        ip: request.ip,
+      });
+      return sendData(reply, { status: 'sent' }, 202);
+    },
+  );
+
+  app.post(
+    '/auth/email/complete',
+    {
+      preHandler: app.authenticate,
+      config: { rateLimit: { max: 10, timeWindow: '15 minutes' } },
+      schema: {
+        tags: ['Authentication'],
+        summary: 'Confirm an email change with the code',
+        body: z.object({
+          email: emailSchema,
+          code: z.string().regex(/^\d{6}$/),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const auth = requireUser(request);
+      const result = await completeEmailChange({
+        userId: auth.user.id,
+        sessionId: auth.session.id,
+        email: request.body.email,
+        code: request.body.code,
+      });
+      return sendData(reply, result);
+    },
+  );
+
+  app.get(
+    '/auth/export',
+    {
+      preHandler: app.authenticate,
+      config: { rateLimit: { max: 3, timeWindow: '1 hour' } },
+      schema: {
+        tags: ['Authentication'],
+        summary: 'Download everything this account has stored',
+      },
+    },
+    async (request, reply) => {
+      const auth = requireUser(request);
+      const data = await exportAccountData(auth.user.id);
+      return reply
+        .header('content-disposition', `attachment; filename="devhive-${auth.user.username}.json"`)
+        .header('cache-control', 'no-store')
+        .send(data);
     },
   );
 

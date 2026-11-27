@@ -51,13 +51,23 @@ const hackathonAdapter: SourceAdapter = {
     const response = await safeFetch(this.url, { timeoutMs: 15_000, maxBytes: 3 * 1024 * 1024 });
     if (response.status !== 200) throw new Error(`HTTP ${response.status} from brabble.ai`);
     const parsed = parseFeed(response.body, this.key);
-    return parsed.items.map((item) => ({
-      ...item,
-      metadata: {
-        ...item.metadata,
-        platform: 'generic',
-      },
-    }));
+
+    /**
+     * This feed publishes one date per item and no other: `pubDate`, the moment registration
+     * closes. There is no separate event start, so the deadline is used for both ends of the
+     * range and flagged in metadata, which lets the UI label it correctly instead of calling
+     * the item "ongoing".
+     */
+    return parsed.items.map((item) => {
+      const deadline = item.publishedAt ?? null;
+      return {
+        ...item,
+        startsAt: deadline,
+        endsAt: deadline,
+        publishedAt: null,
+        metadata: { ...item.metadata, platform: 'generic', dateKind: 'deadline' },
+      };
+    });
   },
 };
 

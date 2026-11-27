@@ -13,6 +13,7 @@ import {
 } from '../src/modules/moderation/service.js';
 import { countActiveWarnings, issueWarning } from '../src/modules/moderation/penalties.js';
 import { hashPassword } from '../src/modules/auth/password.js';
+import { ADMIN_USERNAME } from '../src/config/constants.js';
 import { extractTokenFromLink, lastMessageFor } from './helpers/mailbox.js';
 
 const flaggedProvider: ModerationProvider = {
@@ -39,19 +40,19 @@ const failingProvider: ModerationProvider = {
   },
 };
 
-const createAdmin = async (username = 'rootadmin', password = 'admin-password-123') => {
+const createAdmin = async (password = 'admin-password-123') => {
   await prisma.adminUser.create({
-    data: { username, passwordHash: await hashPassword(password) },
+    data: { username: ADMIN_USERNAME, passwordHash: await hashPassword(password) },
   });
-  return { username, password };
+  return { password };
 };
 
-const loginAdmin = async (username: string, password: string) => {
+const loginAdmin = async (password: string) => {
   const app = await getApp();
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/admin/auth/login',
-    payload: { username, password },
+    payload: { username: ADMIN_USERNAME, password },
   });
   expect(response.statusCode).toBe(200);
   const jar = cookiesFrom(response);
@@ -59,7 +60,7 @@ const loginAdmin = async (username: string, password: string) => {
     cookie: Object.entries(jar)
       .map(([name, value]) => `${name}=${value}`)
       .join('; '),
-    csrf: jar.bnb_admin_csrf ?? '',
+    csrf: jar.devhive_admin_csrf ?? '',
   };
 };
 
@@ -116,7 +117,11 @@ describe('moderation', () => {
     const stored = await prisma.post.findUnique({ where: { id: post.id } });
     expect(stored?.visibility).toBe('HIDDEN');
 
-    const publicView = await app.inject({ method: 'GET', url: `/api/v1/posts/${post.id}` });
+    const publicView = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${post.id}`,
+      headers: bearer(reporterOne.token),
+    });
     expect(publicView.statusCode).toBe(404);
 
     const authorView = await app.inject({
@@ -270,7 +275,7 @@ describe('moderation', () => {
     });
 
     const admin = await createAdmin();
-    const session = await loginAdmin(admin.username, admin.password);
+    const session = await loginAdmin(admin.password);
 
     const moderationCase = await prisma.moderationCase.findFirst({ where: { postId: post.id } });
     const decision = await app.inject({
@@ -315,7 +320,7 @@ describe('moderation', () => {
     });
 
     const admin = await createAdmin();
-    const session = await loginAdmin(admin.username, admin.password);
+    const session = await loginAdmin(admin.password);
     const moderationCase = await prisma.moderationCase.findFirst({ where: { postId: post.id } });
 
     const decision = await app.inject({

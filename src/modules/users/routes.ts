@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { notFound } from '../../lib/errors.js';
+import { DELETED_AUTHOR_LABEL } from '../../config/constants.js';
 import { sendData, sendPage } from '../../lib/http.js';
 import { requireUser } from '../../plugins/auth.js';
 import {
@@ -15,6 +16,7 @@ import { listUserPosts, countVisiblePosts } from '../posts/service.js';
 import {
   blockUser,
   followUser,
+  getBlockedUserIds,
   listBlockedUsers,
   unfollowUser,
   unblockUser,
@@ -22,6 +24,41 @@ import {
 import { getBanState } from '../moderation/penalties.js';
 
 const usernameParam = z.object({ username: z.string().min(1).max(30) });
+
+/**
+ * A block hides the two accounts from each other everywhere, not only on the profile page.
+ * Every route that exposes one account to another runs this check and answers 404, so a
+ * block never reveals that the other account exists.
+ */
+const assertVisibleToViewer = async (viewerId: string | null, targetId: string): Promise<void> => {
+  if (!viewerId || viewerId === targetId) return;
+  const blocked = await prisma.block.findFirst({
+    where: {
+      OR: [
+        { blockerId: viewerId, blockedId: targetId },
+        { blockerId: targetId, blockedId: viewerId },
+      ],
+    },
+    select: { id: true },
+  });
+  if (blocked) throw notFound('User not found');
+};
+
+/**
+ * The follower and following lists obey the same privacy switch as the counts shown on the
+ * profile. The owner always sees their own lists.
+ */
+const assertDirectoryVisible = (
+  settings: { profileVisibility: unknown } | null | undefined,
+  field: 'followers' | 'following',
+  viewerId: string | null,
+  ownerId: string,
+): void => {
+  if (viewerId === ownerId) return;
+  if (!parseProfileVisibility(settings?.profileVisibility)[field]) {
+    throw notFound('User not found');
+  }
+};
 const socialLinkSchema = z
   .string()
   .trim()
@@ -42,7 +79,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
           200: z.object({
             data: z.object({
               deleted: z.literal(true),
-              displayName: z.literal('Squashed Bug'),
+              displayName: z.literal(DELETED_AUTHOR_LABEL),
               profileUrl: z.literal('/users/deleted'),
             }),
           }),
@@ -52,7 +89,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
     async (_request, reply) =>
       sendData(reply, {
         deleted: true as const,
-        displayName: 'Squashed Bug' as const,
+        displayName: DELETED_AUTHOR_LABEL,
         profileUrl: '/users/deleted' as const,
       }),
   );
@@ -60,6 +97,8 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/users/search',
     {
+      // Mention autocomplete runs inside the composer, which requires an account.
+      preHandler: app.authenticate,
       config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
       schema: {
         tags: ['Users'],
@@ -71,9 +110,13 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request, reply) => {
+      const auth = requireUser(request);
       const term = request.query.q;
+      const blocked = await getBlockedUserIds(auth.user.id);
+
       const users = await prisma.user.findMany({
         where: {
+          ...(blocked.length > 0 ? { id: { notIn: blocked } } : {}),
           OR: [
             { usernameLower: { contains: term.toLowerCase() } },
             { displayName: { contains: term, mode: 'insensitive' } },
@@ -109,18 +152,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
       });
       if (!user) throw notFound('User not found');
 
-      if (viewer && viewer.id !== user.id) {
-        const blocked = await prisma.block.findFirst({
-          where: {
-            OR: [
-              { blockerId: viewer.id, blockedId: user.id },
-              { blockerId: user.id, blockedId: viewer.id },
-            ],
-          },
-          select: { id: true },
-        });
-        if (blocked) throw notFound('User not found');
-      }
+      await assertVisibleToViewer(viewer?.id ?? null, user.id);
 
       const visibility = parseProfileVisibility(
         user.settings?.profileVisibility ?? profileVisibilityDefaults,
@@ -197,6 +229,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
         select: { id: true },
       });
       if (!user) throw notFound('User not found');
+      await assertVisibleToViewer(request.auth?.user.id ?? null, user.id);
 
       const page = await listUserPosts({
         authorId: user.id,
@@ -216,6 +249,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/users/:username/followers',
     {
+      preHandler: app.optionalAuthenticate,
       schema: {
         tags: ['Users'],
         summary: 'Followers of a user',
@@ -229,9 +263,12 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request, reply) => {
       const user = await prisma.user.findUnique({
         where: { usernameLower: request.params.username.toLowerCase() },
-        select: { id: true },
+        select: { id: true, settings: { select: { profileVisibility: true } } },
       });
       if (!user) throw notFound('User not found');
+      const viewerId = request.auth?.user.id ?? null;
+      await assertVisibleToViewer(viewerId, user.id);
+      assertDirectoryVisible(user.settings, 'followers', viewerId, user.id);
 
       const rows = await prisma.follow.findMany({
         where: { followingId: user.id },
@@ -265,6 +302,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/users/:username/following',
     {
+      preHandler: app.optionalAuthenticate,
       schema: {
         tags: ['Users'],
         summary: 'Accounts a user follows',
@@ -278,9 +316,12 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request, reply) => {
       const user = await prisma.user.findUnique({
         where: { usernameLower: request.params.username.toLowerCase() },
-        select: { id: true },
+        select: { id: true, settings: { select: { profileVisibility: true } } },
       });
       if (!user) throw notFound('User not found');
+      const viewerId = request.auth?.user.id ?? null;
+      await assertVisibleToViewer(viewerId, user.id);
+      assertDirectoryVisible(user.settings, 'following', viewerId, user.id);
 
       const rows = await prisma.follow.findMany({
         where: { followerId: user.id },

@@ -14,7 +14,12 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
-  APP_BASE_URL: z.string().url().default('http://localhost:4000'),
+  /**
+   * Canonical public address of the website. Used for every user-facing link the API produces
+   * (email links, appeal links, post URLs) and served to the web client at runtime, so changing
+   * this one value changes the address used everywhere.
+   */
+  SITE_URL: z.string().url().default('http://localhost:3000'),
   WEB_ORIGINS: z
     .string()
     .default('http://localhost:3000')
@@ -35,8 +40,8 @@ const envSchema = z.object({
   SMTP_SECURE_MODE: z.enum(['starttls', 'ssl', 'none']).default('starttls'),
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
-  MAIL_FROM_ADDRESS: z.string().default('no-reply@example.com'),
-  MAIL_FROM_NAME: z.string().default('Buzz and Bugs'),
+  MAIL_FROM_ADDRESS: z.string().min(1, 'MAIL_FROM_ADDRESS is required'),
+  MAIL_FROM_NAME: z.string().default('DevHive'),
 
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODERATION_MODEL: z.string().default('omni-moderation-latest'),
@@ -49,10 +54,25 @@ const envSchema = z.object({
   STORAGE_DRIVER: z.enum(['local']).default('local'),
   STORAGE_DIR: z.string().default('./var/uploads'),
 
-  ADMIN_BOOTSTRAP_USERNAME: z.string().optional(),
+  /** Directory holding the built web app, used as the shell for link previews. */
+  WEB_DIST_DIR: z.string().default('../devhive-web/dist'),
+  /** Serve Swagger UI at /docs. Disabled automatically in production unless enabled. */
+  ENABLE_DOCS: booleanish,
+
   ADMIN_BOOTSTRAP_PASSWORD: z.string().optional(),
+  /**
+   * Where operator password-reset codes are sent. It lives only here: the admin account has no
+   * email column, so changing this value is the only way to change the destination.
+   */
+  ADMIN_EMAIL: z.string().email(),
 
   COOKIE_SECURE: booleanish,
+  /**
+   * Trust `X-Forwarded-For`. Only enable this when the API sits behind a reverse proxy you
+   * control; otherwise a caller can spoof the header and evade per-IP rate limits and the
+   * login lockout.
+   */
+  TRUST_PROXY: booleanish,
 
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   RATE_LIMIT_WINDOW: z.string().default('1 minute'),
@@ -76,6 +96,8 @@ export const env = {
   isProduction: raw.NODE_ENV === 'production',
   isTest: raw.NODE_ENV === 'test',
   cookieSecure: raw.COOKIE_SECURE || raw.NODE_ENV === 'production',
+  trustProxy: raw.TRUST_PROXY,
+  docsEnabled: raw.ENABLE_DOCS || raw.NODE_ENV !== 'production',
   smtpConfigured: raw.EMAIL_TRANSPORT === 'smtp' && Boolean(raw.SMTP_HOST),
   moderationConfigured: Boolean(raw.OPENAI_API_KEY),
   linkPreviewConfigured: Boolean(raw.LINK_PREVIEW_API_KEY),

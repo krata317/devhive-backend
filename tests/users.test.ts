@@ -98,23 +98,9 @@ describe('users and profiles', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().data).toEqual({
       deleted: true,
-      displayName: 'Squashed Bug',
+      displayName: 'Developer 404',
       profileUrl: '/users/deleted',
     });
-  });
-
-  it('no longer accepts uploaded profile pictures', async () => {
-    const user = await createUser({ username: 'noavatarupload' });
-    const app = await getApp();
-
-    const upload = await app.inject({
-      method: 'POST',
-      url: '/api/v1/users/me/avatar',
-      headers: { ...bearer(user.token), 'content-type': 'application/json' },
-      payload: {},
-    });
-
-    expect(upload.statusCode).toBe(404);
   });
 
   it('returns nested reply trees and hides blocked authors', async () => {
@@ -148,7 +134,11 @@ describe('users and profiles', () => {
       },
     });
 
-    const before = await app.inject({ method: 'GET', url: `/api/v1/posts/${postId}/replies` });
+    const before = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${postId}/replies`,
+      headers: bearer(author.token),
+    });
     expect(before.json().data.length).toBe(1);
 
     await app.inject({
@@ -163,5 +153,54 @@ describe('users and profiles', () => {
       headers: bearer(author.token),
     });
     expect(after.json().data.length).toBe(0);
+  });
+
+  it('hides a blocked account from profile posts and follower lists', async () => {
+    const owner = await createUser({ username: 'blockowner' });
+    const viewer = await createUser({ username: 'blockviewer' });
+    const app = await getApp();
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/posts',
+      headers: bearer(owner.token),
+      payload: {
+        title: 'Visible post',
+        content: {
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }],
+        },
+      },
+    });
+
+    const before = await app.inject({
+      method: 'GET',
+      url: '/api/v1/users/blockowner/posts',
+      headers: bearer(viewer.token),
+    });
+    expect(before.statusCode).toBe(200);
+    expect(before.json().data.length).toBe(1);
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/users/blockowner/block',
+      headers: bearer(viewer.token),
+    });
+
+    const paths = [
+      '/api/v1/users/blockowner',
+      '/api/v1/users/blockowner/posts',
+      '/api/v1/users/blockowner/followers',
+      '/api/v1/users/blockowner/following',
+    ];
+
+    for (const path of paths) {
+      const response = await app.inject({
+        method: 'GET',
+        url: path,
+        headers: bearer(viewer.token),
+      });
+      expect(response.statusCode, path).toBe(404);
+    }
   });
 });

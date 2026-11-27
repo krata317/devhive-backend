@@ -28,6 +28,8 @@ import { healthRoutes } from './modules/health/routes.js';
 import { externalRoutes } from './modules/external/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { mediaRoutes } from './modules/storage/routes.js';
+import { configRoutes } from './modules/config/routes.js';
+import { previewRoutes } from './modules/preview/routes.js';
 import { AppError } from './lib/errors.js';
 
 export interface BuildAppOptions {
@@ -41,7 +43,7 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<AppInstan
 
   const app = Fastify({
     loggerInstance: appLogger,
-    trustProxy: true,
+    trustProxy: env.trustProxy,
     bodyLimit: 1_048_576,
     ajv: { customOptions: { removeAdditional: false } },
   }) as unknown as AppInstance;
@@ -82,15 +84,15 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<AppInstan
     openapi: {
       openapi: '3.1.0',
       info: {
-        title: 'Buzz and Bugs API',
+        title: 'DevHive API',
         version: '1.0.0',
         description:
-          'REST API for Buzz and Bugs, a developer community platform. All endpoints are versioned under /api/v1.',
+          'REST API for DevHive, a developer community platform. All endpoints are versioned under /api/v1.',
       },
-      servers: [{ url: env.APP_BASE_URL }],
+      servers: [{ url: env.SITE_URL }],
       components: {
         securitySchemes: {
-          sessionCookie: { type: 'apiKey', in: 'cookie', name: 'bnb_session' },
+          sessionCookie: { type: 'apiKey', in: 'cookie', name: 'devhive_session' },
           bearerToken: { type: 'http', scheme: 'bearer' },
           csrfToken: { type: 'apiKey', in: 'header', name: 'x-csrf-token' },
         },
@@ -109,6 +111,7 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<AppInstan
         { name: 'Settings' },
         { name: 'Admin' },
         { name: 'Health' },
+        { name: 'Meta' },
       ],
     },
     transform: jsonSchemaTransform,
@@ -127,6 +130,37 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<AppInstan
     }
   });
 
+  /**
+   * Baseline response hardening. The CSP is intentionally strict: the app has no inline
+   * scripts (the theme bootstrap lives in /theme-init.js). Swagger UI ships inline scripts of
+   * its own, so it is excluded.
+   */
+  const contentSecurityPolicy = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "img-src 'self' data: https:",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "script-src 'self'",
+    "connect-src 'self' https:",
+  ].join('; ');
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+    if (env.cookieSecure) {
+      reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    }
+    if (!request.url.startsWith('/docs')) {
+      reply.header('content-security-policy', contentSecurityPolicy);
+    }
+    return payload;
+  });
+
   await app.register(
     async (instance) => {
       await instance.register(authRoutes);
@@ -139,18 +173,23 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<AppInstan
       await instance.register(externalRoutes);
       await instance.register(adminRoutes);
       await instance.register(mediaRoutes);
+      await instance.register(configRoutes);
     },
     { prefix: API_PREFIX },
   );
 
-  await app.register(swaggerUi, {
-    routePrefix: '/docs',
-    uiConfig: { docExpansion: 'list', deepLinking: true },
-    staticCSP: false,
-  });
+  await app.register(previewRoutes);
+
+  if (env.docsEnabled) {
+    await app.register(swaggerUi, {
+      routePrefix: '/docs',
+      uiConfig: { docExpansion: 'list', deepLinking: true },
+      staticCSP: false,
+    });
+  }
 
   app.get('/', async () => ({
-    name: 'Buzz and Bugs API',
+    name: 'DevHive API',
     version: '1.0.0',
     documentation: '/docs',
     openapi: '/docs/json',

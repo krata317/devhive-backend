@@ -22,8 +22,8 @@ describe('settings', () => {
     const data = response.json().data;
     expect(data.displayMode).toBe('system');
     expect(data.accentColor).toBe('violet');
-    expect(data.newsOrder).toEqual(['trending', 'ai', 'security', 'leaders', 'india']);
-    expect(data.eventsOrder).toEqual(['hackathons', 'contests', 'ctf']);
+    expect(data.newsOrder).toEqual(['trending', 'leaders', 'ai', 'security', 'india']);
+    expect(data.eventsOrder).toEqual(['contests', 'hackathons', 'ctf']);
     expect(data.notificationPrefs.account.email).toBe(true);
     expect(data.notificationPrefs.social.email).toBe(false);
   });

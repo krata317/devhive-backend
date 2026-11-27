@@ -11,6 +11,8 @@ enum OtpPurpose {
   REGISTER
   PASSWORD_RESET
   ACCOUNT_DELETION
+  EMAIL_CHANGE
+  ADMIN_PASSWORD_RESET
 }
 
 enum PostKind {
@@ -114,8 +116,8 @@ model UserSettings {
   userId            String   @unique
   displayMode       String   @default("system")
   accentColor       String   @default("violet")
-  newsOrder         String[] @default(["trending", "ai", "security", "leaders", "india"])
-  eventsOrder       String[] @default(["hackathons", "contests", "ctf"])
+  newsOrder         String[] @default(["trending", "leaders", "ai", "security", "india"])
+  eventsOrder       String[] @default(["contests", "hackathons", "ctf"])
   trendingOrder     String[] @default(["youtube", "repositories", "models", "datasets", "papers"])
   profileVisibility Json     @default("{\"about\":true,\"socialLinks\":true,\"followers\":true,\"following\":true}")
   notificationPrefs Json     @default("{\"social\":{\"onPlatform\":true,\"email\":false},\"account\":{\"onPlatform\":true,\"email\":true},\"community\":{\"onPlatform\":false,\"email\":false},\"content\":{\"onPlatform\":true,\"email\":false}}")
@@ -142,6 +144,8 @@ model Session {
 
 model AdminUser {
   id           String    @id @default(cuid())
+  /** Always 1. The unique constraint makes a second operator row impossible. */
+  slot         Int       @default(1) @unique
   username     String    @unique
   passwordHash String
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)

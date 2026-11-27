@@ -16,7 +16,7 @@ export const postInclude = {
 
 export type PostWithRelations = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 
-export const postUrl = (id: string): string => `${env.APP_BASE_URL.replace(/\/$/, '')}/posts/${id}`;
+export const postUrl = (id: string): string => `${env.SITE_URL.replace(/\/$/, '')}/posts/${id}`;
 
 const collectMentionIds = (doc: unknown, into: Set<string>): void => {
   if (!doc || typeof doc !== 'object') return;

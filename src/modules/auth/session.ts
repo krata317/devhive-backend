@@ -32,6 +32,27 @@ export interface SessionWithUser {
 }
 
 const LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
+const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+/** Sessions are extended at most once a day, so an active reader never has to sign in again. */
+const SLIDING_REFRESH_MS = 24 * 60 * 60 * 1000;
+
+export const extendSessionIfNeeded = async (
+  session: Session,
+): Promise<{ session: Session; extended: boolean }> => {
+  const remaining = session.expiresAt.getTime() - Date.now();
+  if (remaining > SESSION_TTL_MS - SLIDING_REFRESH_MS) return { session, extended: false };
+
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  try {
+    const updated = await prisma.session.update({
+      where: { id: session.id },
+      data: { expiresAt },
+    });
+    return { session: updated, extended: true };
+  } catch {
+    return { session, extended: false };
+  }
+};
 
 export const resolveSession = async (token: string): Promise<SessionWithUser | null> => {
   if (!token || token.length < 20) return null;

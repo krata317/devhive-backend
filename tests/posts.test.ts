@@ -39,7 +39,11 @@ describe('buzz posts', () => {
       text: 'A long body that belongs in the detail view.',
     });
 
-    const detail = await app.inject({ method: 'GET', url: `/api/v1/posts/${created.id}` });
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${created.id}`,
+      headers: bearer(author.token),
+    });
     expect(detail.statusCode).toBe(200);
 
     const body = detail.json().data;
@@ -63,7 +67,11 @@ describe('buzz posts', () => {
     expect(item.excerpt.length).toBeLessThanOrEqual(281);
     expect(item.content).toBeUndefined();
 
-    const detail = await app.inject({ method: 'GET', url: `/api/v1/posts/${item.id}` });
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${item.id}`,
+      headers: bearer(author.token),
+    });
     expect(detail.json().data.content).toBeDefined();
   });
 
@@ -224,7 +232,11 @@ describe('buzz posts', () => {
     });
     expect(deletion.statusCode).toBe(200);
 
-    const gone = await app.inject({ method: 'GET', url: `/api/v1/posts/${post.id}` });
+    const gone = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${post.id}`,
+      headers: bearer(reader.token),
+    });
     expect(gone.statusCode).toBe(404);
   });
 
@@ -247,7 +259,11 @@ describe('buzz posts', () => {
     });
     expect(edit.statusCode).toBe(422);
 
-    const detail = await app.inject({ method: 'GET', url: `/api/v1/posts/${post.id}` });
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${post.id}`,
+      headers: bearer(author.token),
+    });
     expect(detail.json().data.title).toBe('Fine');
   });
 
@@ -281,7 +297,11 @@ describe('buzz posts', () => {
 
     await prisma.user.update({ where: { id: mentioned.id }, data: { displayName: 'New Name' } });
 
-    const detail = await app.inject({ method: 'GET', url: `/api/v1/posts/${postId}` });
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${postId}`,
+      headers: bearer(author.token),
+    });
     const node = detail.json().data.content.content[0].content[1];
     expect(node.type).toBe('mention');
     expect(node.attrs.id).toBe(mentioned.id);
@@ -367,7 +387,11 @@ describe('buzz posts', () => {
     expect(repost.statusCode).toBe(201);
     const repostId = repost.json().data.id as string;
 
-    const detail = await app.inject({ method: 'GET', url: `/api/v1/posts/${repostId}` });
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${repostId}`,
+      headers: bearer(reposter.token),
+    });
     expect(detail.json().data.kind).toBe('REPOST');
     expect(detail.json().data.repostOf.id).toBe(original.id);
     expect(detail.json().data.repostOf.available).toBe(true);
@@ -378,7 +402,11 @@ describe('buzz posts', () => {
       headers: bearer(author.token),
     });
 
-    const afterDeletion = await app.inject({ method: 'GET', url: `/api/v1/posts/${repostId}` });
+    const afterDeletion = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${repostId}`,
+      headers: bearer(reposter.token),
+    });
     expect(afterDeletion.statusCode).toBe(200);
     expect(afterDeletion.json().data.repostOf.available).toBe(false);
     expect(afterDeletion.json().data.repostOf.title).toBe('');
@@ -443,7 +471,11 @@ describe('buzz posts', () => {
     const first = await createReply(app, replier.token, post.id, 'first');
     const nested = await createReply(app, replier.token, post.id, 'nested', first.id);
 
-    const replies = await app.inject({ method: 'GET', url: `/api/v1/posts/${post.id}/replies` });
+    const replies = await app.inject({
+      method: 'GET',
+      url: `/api/v1/posts/${post.id}/replies`,
+      headers: bearer(author.token),
+    });
     expect(replies.json().data.length).toBe(2);
     const nestedDto = replies.json().data.find((reply: { id: string }) => reply.id === nested.id);
     expect(nestedDto.depth).toBe(2);

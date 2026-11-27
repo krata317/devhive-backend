@@ -35,24 +35,32 @@ const QUEUE_OPTIONS: Record<string, PgBoss.Queue> = {
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
+    // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
+    expireInSeconds: 600,
   },
   [QUEUE.eventsRefresh]: {
     name: QUEUE.eventsRefresh,
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
+    // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
+    expireInSeconds: 600,
   },
   [QUEUE.trendingRefresh]: {
     name: QUEUE.trendingRefresh,
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
+    // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
+    expireInSeconds: 600,
   },
   [QUEUE.podcastRefresh]: {
     name: QUEUE.podcastRefresh,
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
+    // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
+    expireInSeconds: 600,
   },
   [QUEUE.moderationCaseRetention]: {
     name: QUEUE.moderationCaseRetention,

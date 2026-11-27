@@ -57,7 +57,7 @@ export interface PreviewRequest {
 
 /**
  * Builds a linkpreview.net request. The provider expects `?q=<percent-encoded url>` and the key in
- * the `X-Linkpreview-Api-Key` header (the `key` query parameter is deprecated).
+ * the `X-Linkpreview-Api-Key` header.
  */
 export const buildPreviewRequest = (
   targetUrl: string,

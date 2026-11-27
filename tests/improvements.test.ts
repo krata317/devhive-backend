@@ -18,7 +18,7 @@ import {
   expireModerationAppeals,
   purgeResolvedModerationCases,
 } from '../src/modules/moderation/service.js';
-import { REPORT_DAILY_LIMIT } from '../src/config/constants.js';
+import { REPORT_DAILY_LIMIT, ADMIN_USERNAME } from '../src/config/constants.js';
 import { sectionLimitFor } from '../src/modules/external/service.js';
 import { sliceFeedXml } from '../src/modules/external/feed.js';
 import { parseIsoDuration } from '../src/modules/external/sources/trending.js';
@@ -38,12 +38,12 @@ const flagged: ModerationVerdict = {
   scores: { harassment: 0.96 },
 };
 
-const loginAdmin = async (username: string, password: string) => {
+const loginAdmin = async (password: string) => {
   const app = await getApp();
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/admin/auth/login',
-    payload: { username, password },
+    payload: { username: ADMIN_USERNAME, password },
   });
   expect(response.statusCode).toBe(200);
   const jar = cookiesFrom(response);
@@ -51,7 +51,7 @@ const loginAdmin = async (username: string, password: string) => {
     cookie: Object.entries(jar)
       .map(([name, value]) => `${name}=${value}`)
       .join('; '),
-    csrf: jar.bnb_admin_csrf ?? '',
+    csrf: jar.devhive_admin_csrf ?? '',
   };
 };
 
@@ -669,9 +669,9 @@ describe('admin visibility of moderation cases', () => {
     const reporter = await createUser({ username: 'appealvisrep' });
 
     await prisma.adminUser.create({
-      data: { username: 'caseadmin', passwordHash: await hashPassword('admin-password-123') },
+      data: { username: ADMIN_USERNAME, passwordHash: await hashPassword('admin-password-123') },
     });
-    const session = await loginAdmin('caseadmin', 'admin-password-123');
+    const session = await loginAdmin('admin-password-123');
 
     const post = await createPost(app, author.token, { title: 'Flagged post', text: 'body' });
     await app.inject({
@@ -736,9 +736,9 @@ describe('admin audit log clearing', () => {
   it('deletes stored entries and records the clear', async () => {
     const app = await getApp();
     await prisma.adminUser.create({
-      data: { username: 'logadmin', passwordHash: await hashPassword('admin-password-123') },
+      data: { username: ADMIN_USERNAME, passwordHash: await hashPassword('admin-password-123') },
     });
-    const session = await loginAdmin('logadmin', 'admin-password-123');
+    const session = await loginAdmin('admin-password-123');
 
     await prisma.auditLog.createMany({
       data: [
@@ -770,16 +770,25 @@ describe('user search for mentions', () => {
 
   it('matches usernames and display names', async () => {
     const app = await getApp();
+    const reader = await createUser({ username: 'searcher' });
     await createUser({ username: 'grace', displayName: 'Grace Hopper' });
     await createUser({ username: 'ada', displayName: 'Ada Lovelace' });
 
-    const byUsername = await app.inject({ method: 'GET', url: '/api/v1/users/search?q=gra' });
+    const byUsername = await app.inject({
+      method: 'GET',
+      url: '/api/v1/users/search?q=gra',
+      headers: bearer(reader.token),
+    });
     expect(byUsername.statusCode).toBe(200);
     expect(byUsername.json().data.map((user: { username: string }) => user.username)).toEqual([
       'grace',
     ]);
 
-    const byName = await app.inject({ method: 'GET', url: '/api/v1/users/search?q=Lovelace' });
+    const byName = await app.inject({
+      method: 'GET',
+      url: '/api/v1/users/search?q=Lovelace',
+      headers: bearer(reader.token),
+    });
     expect(byName.json().data.map((user: { username: string }) => user.username)).toEqual(['ada']);
   });
 });

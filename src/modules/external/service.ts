@@ -5,8 +5,10 @@ import {
   EVENT_ITEMS_PER_SECTION,
   NEWS_ITEMS_PER_SECTION,
   PODCAST_ITEMS_PER_SECTION,
+  REFRESH_CONCURRENCY,
   TRENDING_ITEMS_PER_SECTION,
 } from '../../config/constants.js';
+import { mapWithConcurrency } from '../../lib/concurrency.js';
 import { adaptersForKind, allAdapters } from './registry.js';
 import {
   enrichItemsWithPreviews,
@@ -51,6 +53,30 @@ export const ensureSources = async (): Promise<void> => {
 const isUsable = (item: { title: string; url: string }): boolean =>
   item.title.trim().length > 0 && item.url.startsWith('http');
 
+/**
+ * Adapter metadata is free-form, but it is written straight into a JSON column and read by the
+ * UI. Keep it to short primitives so a malformed adapter cannot store structures the reader
+ * has to guess at.
+ */
+const sanitizeMetadata = (
+  value: unknown,
+): Record<string, string | number | boolean> | undefined => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+
+  const clean: Record<string, string | number | boolean> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof raw === 'string') {
+      if (raw.length > 0) clean[key] = raw.slice(0, 500);
+    } else if (typeof raw === 'number' && Number.isFinite(raw)) {
+      clean[key] = raw;
+    } else if (typeof raw === 'boolean') {
+      clean[key] = raw;
+    }
+  }
+
+  return Object.keys(clean).length > 0 ? clean : undefined;
+};
+
 export interface SourceRefreshResult {
   key: string;
   status: 'ok' | 'failed' | 'skipped';
@@ -89,6 +115,18 @@ export const refreshSource = async (
       .filter(isUsable)
       .slice(0, MAX_ITEMS_PER_SOURCE);
 
+    /**
+     * A feed that parses successfully but yields nothing is almost always a publisher
+     * problem, not an empty section. Treat it as a failure so the previous snapshot survives
+     * instead of being deleted by the replace step below.
+     */
+    if (items.length === 0) {
+      const existing = await prisma.externalItem.count({ where: { sourceKey: adapter.key } });
+      if (existing > 0) {
+        throw new Error('Source returned no usable items; keeping the previous snapshot');
+      }
+    }
+
     // News only: feeds stay the primary source of metadata, previews fill in what is missing.
     if (adapter.kind === 'NEWS' && isLinkPreviewConfigured()) {
       items = await enrichItemsWithPreviews(items, getLinkPreview);
@@ -121,7 +159,7 @@ export const refreshSource = async (
             publishedAt: item.publishedAt ?? null,
             startsAt: item.startsAt ?? null,
             endsAt: item.endsAt ?? null,
-            metadata: item.metadata ? (item.metadata as object) : undefined,
+            metadata: sanitizeMetadata(item.metadata),
             fetchedAt: new Date(),
           },
           update: {
@@ -135,7 +173,7 @@ export const refreshSource = async (
             publishedAt: item.publishedAt ?? null,
             startsAt: item.startsAt ?? null,
             endsAt: item.endsAt ?? null,
-            metadata: item.metadata ? (item.metadata as object) : undefined,
+            metadata: sanitizeMetadata(item.metadata),
             fetchedAt: new Date(),
           },
         }),
@@ -181,7 +219,7 @@ const pruneSection = async (kind: SourceKind, section: string): Promise<void> =>
     });
     const upcoming = await prisma.externalItem.findMany({
       where: { kind, section },
-      orderBy: [{ startsAt: 'asc' }],
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
       take: limit,
       select: { id: true },
     });
@@ -207,11 +245,12 @@ const pruneSection = async (kind: SourceKind, section: string): Promise<void> =>
 
 export const refreshKind = async (kind: SourceKind): Promise<SourceRefreshResult[]> => {
   const adapters = adaptersForKind(kind);
-  const results: SourceRefreshResult[] = [];
 
-  for (const adapter of adapters) {
-    results.push(await refreshSource(adapter));
-  }
+  // Bounded concurrency: fast feeds finish immediately, and a slow one occupies one slot
+  // rather than blocking every source behind it.
+  const results = await mapWithConcurrency(adapters, REFRESH_CONCURRENCY, (adapter) =>
+    refreshSource(adapter),
+  );
 
   const sections = [...new Set(adapters.map((adapter) => adapter.section))];
   for (const section of sections) {
@@ -241,13 +280,15 @@ export const loadSectionItems = async (
   section: string,
 ): Promise<ExternalItem[]> => {
   if (kind === 'EVENT') {
+    // Events are ordered by their start time. Hackathons publish only a registration deadline,
+    // which the adapter stores in `startsAt`, so they end up ordered by that deadline too.
     return prisma.externalItem.findMany({
       where: {
         kind,
         section,
         OR: [{ endsAt: { gt: new Date() } }, { endsAt: null }],
       },
-      orderBy: [{ startsAt: 'asc' }],
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     });
   }
 
@@ -279,25 +320,148 @@ export interface SectionPage {
   items: ReturnType<typeof itemToDto>[];
   total: number;
   hasMore: boolean;
+  nextCursor: string | null;
 }
+
+/**
+ * Position of an item inside a section's order. `key` is the item's date as an ISO string,
+ * or null for items without one (which sort last). The id breaks ties.
+ */
+interface SectionCursor {
+  id: string;
+  key: string | null;
+}
+
+const sortKeyOf = (item: ExternalItem, kind: SourceKind): string | null =>
+  kind === 'EVENT'
+    ? (item.startsAt?.toISOString() ?? null)
+    : (item.publishedAt?.toISOString() ?? null);
+
+const encodeCursor = (item: ExternalItem, kind: SourceKind): string =>
+  Buffer.from(JSON.stringify({ i: item.id, k: sortKeyOf(item, kind) }), 'utf8').toString(
+    'base64url',
+  );
+
+const decodeCursor = (raw: string | undefined): SectionCursor | null => {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
+      i?: unknown;
+      k?: unknown;
+    };
+    if (typeof parsed.i !== 'string') return null;
+    return { id: parsed.i, key: typeof parsed.k === 'string' ? parsed.k : null };
+  } catch {
+    return null;
+  }
+};
+
+/** True when `item` comes after `cursor` in the section's order. */
+const isAfterCursor = (item: ExternalItem, cursor: SectionCursor, kind: SourceKind): boolean => {
+  const key = sortKeyOf(item, kind);
+
+  // Items without a date always sit at the end.
+  if (cursor.key === null) return key === null && item.id > cursor.id;
+  if (key === null) return true;
+
+  if (kind === 'EVENT') {
+    return key > cursor.key || (key === cursor.key && item.id > cursor.id);
+  }
+  return key < cursor.key || (key === cursor.key && item.id > cursor.id);
+};
 
 /**
  * Sections are ordered once, by the worker, and served in that same order until the next
  * refresh. Nothing is shuffled per request, so a reader sees a stable list across reloads.
  */
+export interface SectionSummary {
+  section: string;
+  total: number;
+  hasMore: boolean;
+  items: ReturnType<typeof itemToDto>[];
+}
+
+/**
+ * Every section of one kind in a single query. The cache is small (25–50 rows per section), so
+ * one read and a grouping pass is cheaper than one query per section.
+ */
+export const loadSectionSummaries = async (options: {
+  kind: SourceKind;
+  sections: readonly string[];
+  limit: number;
+}): Promise<SectionSummary[]> => {
+  if (options.sections.length === 0) return [];
+
+  const rows = await prisma.externalItem.findMany({
+    where: {
+      kind: options.kind,
+      section: { in: [...options.sections] },
+      ...(options.kind === 'EVENT'
+        ? { OR: [{ endsAt: { gt: new Date() } }, { endsAt: null }] }
+        : {}),
+    },
+    orderBy:
+      options.kind === 'EVENT'
+        ? [{ startsAt: 'asc' }, { id: 'asc' }]
+        : [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+  });
+
+  const grouped = new Map<string, ExternalItem[]>();
+  for (const row of rows) {
+    const list = grouped.get(row.section);
+    if (list) list.push(row);
+    else grouped.set(row.section, [row]);
+  }
+
+  const summaries: SectionSummary[] = [];
+  for (const section of options.sections) {
+    const items = grouped.get(section) ?? [];
+    const ordered = options.kind === 'EVENT' ? orderEvents(items) : items;
+    if (ordered.length === 0) continue;
+
+    summaries.push({
+      section,
+      total: ordered.length,
+      hasMore: ordered.length > options.limit,
+      items: ordered.slice(0, options.limit).map(itemToDto),
+    });
+  }
+
+  return summaries;
+};
+
 export const paginateSection = async (options: {
   kind: SourceKind;
   section: string;
-  offset: number;
   limit: number;
+  cursor?: string;
 }): Promise<SectionPage> => {
   const loaded = await loadSectionItems(options.kind, options.section);
   const ordered = options.kind === 'EVENT' ? orderEvents(loaded) : loaded;
-  const slice = ordered.slice(options.offset, options.offset + options.limit);
+
+  const cursor = decodeCursor(options.cursor);
+  let start = 0;
+
+  if (cursor) {
+    const index = ordered.findIndex((item) => item.id === cursor.id);
+    if (index >= 0) {
+      start = index + 1;
+    } else {
+      // The item the reader last saw is gone (the snapshot refreshed). Resume at the first
+      // item that sorts after it, so nothing is repeated and nothing is skipped.
+      const resumed = ordered.findIndex((item) => isAfterCursor(item, cursor, options.kind));
+      start = resumed >= 0 ? resumed : ordered.length;
+    }
+  }
+
+  const slice = ordered.slice(start, start + options.limit);
+  const hasMore = start + options.limit < ordered.length;
+  const last = slice[slice.length - 1];
 
   return {
     items: slice.map(itemToDto),
     total: ordered.length,
-    hasMore: options.offset + options.limit < ordered.length,
+    hasMore,
+    nextCursor: hasMore && last ? encodeCursor(last, options.kind) : null,
   };
 };

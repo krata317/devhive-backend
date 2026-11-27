@@ -3,31 +3,23 @@ import { parseArgs } from 'node:util';
 import { prisma } from '../lib/prisma.js';
 import { hashPassword } from '../modules/auth/password.js';
 import { writeAuditLog } from '../modules/admin/audit.js';
+import { ADMIN_USERNAME } from '../config/constants.js';
 
 const { values } = parseArgs({
   options: {
-    username: { type: 'string' },
     password: { type: 'string' },
   },
   allowPositionals: false,
 });
 
 const main = async (): Promise<void> => {
-  const username = (values.username ?? process.env.ADMIN_BOOTSTRAP_USERNAME ?? '').trim();
   const providedPassword = values.password ?? process.env.ADMIN_BOOTSTRAP_PASSWORD ?? '';
 
-  if (!username) {
-    process.stderr.write(
-      'Missing admin username.\nUsage: npm run admin:create -- --username <name> [--password <password>]\n',
-    );
-    process.exitCode = 1;
-    return;
-  }
-
-  const existing = await prisma.adminUser.findFirst();
+  const existing = await prisma.adminUser.findFirst({ select: { username: true } });
   if (existing) {
     process.stderr.write(
-      'An admin account already exists. Use "npm run admin:password" to change its password.\n',
+      `The admin account "${existing.username}" already exists.\n` +
+        'Change its password from the admin portal: /admin/login → "Reset it by email".\n',
     );
     process.exitCode = 1;
     return;
@@ -44,8 +36,8 @@ const main = async (): Promise<void> => {
 
   const passwordHash = await hashPassword(password);
   const admin = await prisma.adminUser.create({
-    data: { username, passwordHash },
-    select: { id: true, username: true, createdAt: true },
+    data: { username: ADMIN_USERNAME, passwordHash },
+    select: { id: true, username: true },
   });
 
   await writeAuditLog({
@@ -53,7 +45,7 @@ const main = async (): Promise<void> => {
     action: 'admin.bootstrap',
     targetType: 'AdminUser',
     targetId: admin.id,
-    metadata: { username },
+    metadata: { username: admin.username },
   });
 
   process.stdout.write(`Admin created: ${admin.username}\n`);
@@ -62,7 +54,9 @@ const main = async (): Promise<void> => {
       `Generated password (store it now, it will not be shown again): ${password}\n`,
     );
   }
-  process.stdout.write('Password changes: npm run admin:password -- --old <old> --new <new>\n');
+  process.stdout.write(
+    'Password changes: /admin/login → "Reset it by email" (code goes to ADMIN_EMAIL)\n',
+  );
 };
 
 main()

@@ -16,9 +16,27 @@ const main = async (): Promise<void> => {
 
   await app.listen({ port: env.API_PORT, host: env.API_HOST });
   logger.info(
-    { port: env.API_PORT, host: env.API_HOST, docs: `${env.APP_BASE_URL}/docs` },
+    {
+      port: env.API_PORT,
+      host: env.API_HOST,
+      site: env.SITE_URL,
+      docs: env.docsEnabled ? `http://localhost:${env.API_PORT}/docs` : 'disabled',
+    },
     'API listening',
   );
+
+  if (env.isProduction && !env.trustProxy) {
+    logger.warn(
+      'TRUST_PROXY is disabled. If the API runs behind a reverse proxy, every request will ' +
+        'appear to come from the proxy address and rate limits will apply to all users at once. ' +
+        'Set TRUST_PROXY=true once the proxy is in place.',
+    );
+  }
+  if (env.isProduction && env.SITE_URL.includes('localhost')) {
+    logger.warn(
+      'SITE_URL still points at localhost. Links in emails and shared posts will be wrong.',
+    );
+  }
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info({ signal }, 'shutting down API');

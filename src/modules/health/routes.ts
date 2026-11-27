@@ -64,7 +64,6 @@ export const healthRoutes: FastifyPluginAsyncZod = async (app) => {
       return sendData(reply, {
         status: healthy ? 'ok' : 'degraded',
         uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
-        environment: env.NODE_ENV,
         api: { status: 'up' },
         database,
         worker,

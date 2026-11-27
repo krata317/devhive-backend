@@ -1,8 +1,8 @@
 {
-  "name": "buzz-and-bugs-backend",
+  "name": "devhive-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Backend API for Buzz and Bugs, a developer community platform.",
+  "description": "Backend API for DevHive, a developer community platform.",
   "type": "module",
   "engines": {
     "node": ">=20.11"
@@ -26,9 +26,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:validate": "prisma validate",
     "prisma:status": "prisma migrate status",
-    "admin:create": "tsx src/cli/admin-create.ts",
-    "admin:password": "tsx src/cli/admin-password.ts",
-    "avatars:reset": "tsx src/cli/reset-avatars.ts"
+    "admin:create": "tsx src/cli/admin-create.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

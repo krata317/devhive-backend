@@ -364,7 +364,7 @@ const hideAndOpenAppeal = async (input: {
   });
   if (!author) return;
 
-  const appealUrl = `${env.APP_BASE_URL.replace(/\/$/, '')}/appeals/${appealToken}`;
+  const appealUrl = `${env.SITE_URL.replace(/\/$/, '')}/appeals/${appealToken}`;
 
   await createNotification({
     userId: input.authorId,

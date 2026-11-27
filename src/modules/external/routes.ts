@@ -9,11 +9,11 @@ import {
   PODCAST_SECTIONS,
   TRENDING_SECTIONS,
 } from '../../config/constants.js';
-import { paginateSection } from './service.js';
+import { loadSectionSummaries, paginateSection } from './service.js';
 import type { AppInstance } from '../../types.js';
 
 const querySchema = z.object({
-  offset: z.coerce.number().int().min(0).default(0),
+  cursor: z.string().max(512).optional(),
   limit: z.coerce.number().int().min(1).max(40).optional(),
 });
 
@@ -64,22 +64,11 @@ const registerSectionRoutes = (
         ? await sectionOrder(request.auth?.user.id, options.orderField, options.sections)
         : [...options.sections];
 
-      const sections = [];
-      for (const section of order) {
-        const page = await paginateSection({
-          kind: options.kind,
-          section,
-          offset: 0,
-          limit: options.initialCount,
-        });
-        if (page.total === 0) continue;
-        sections.push({
-          section,
-          total: page.total,
-          hasMore: page.hasMore,
-          items: page.items,
-        });
-      }
+      const sections = await loadSectionSummaries({
+        kind: options.kind,
+        sections: order,
+        limit: options.initialCount,
+      });
 
       return sendData(reply, { sections });
     },
@@ -107,15 +96,15 @@ const registerSectionRoutes = (
       const page = await paginateSection({
         kind: options.kind,
         section: request.params.section,
-        offset: request.query.offset,
         limit,
+        cursor: request.query.cursor,
       });
 
       return sendPage(reply, page.items, {
         total: page.total,
         hasMore: page.hasMore,
-        offset: request.query.offset,
         limit,
+        nextCursor: page.nextCursor,
       });
     },
   );

@@ -185,7 +185,7 @@ export const safeFetch = async (
         accept:
           options.accept ??
           'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json;q=0.9, */*;q=0.8',
-        'user-agent': 'BuzzAndBugsBot/1.0 (+https://buzzandbugs.local)',
+        'user-agent': 'DevHiveBot/1.0 (+https://devhive.local)',
         ...options.headers,
       },
     });

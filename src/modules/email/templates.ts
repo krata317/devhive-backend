@@ -3,7 +3,9 @@ import { env } from '../../config/env.js';
 export type EmailTemplate =
   | 'otp-register'
   | 'otp-password-reset'
+  | 'otp-email-change'
   | 'otp-account-deletion'
+  | 'admin-password-reset'
   | 'welcome'
   | 'password-changed'
   | 'report-acknowledgement'
@@ -66,7 +68,7 @@ const escapeHtml = (value: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-const baseUrl = (): string => env.APP_BASE_URL.replace(/\/$/, '');
+const baseUrl = (): string => env.SITE_URL.replace(/\/$/, '');
 
 const layout = (options: {
   title: string;
@@ -91,7 +93,7 @@ const layout = (options: {
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${SURFACE};border:1px solid ${LINE};border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:22px 32px;border-bottom:1px solid ${LINE};">
-                <span style="font-family:${SERIF};font-size:19px;letter-spacing:-0.02em;color:${INK};">Buzz <span style="color:${SUBTLE};">&amp;</span> Bugs</span>
+                <span style="font-family:${SERIF};font-size:19px;letter-spacing:-0.02em;color:${INK};">DevHive</span>
                 <span style="display:inline-block;width:6px;height:6px;border-radius:999px;background:${ACCENT};margin-left:6px;vertical-align:middle;"></span>
               </td>
             </tr>
@@ -107,7 +109,7 @@ const layout = (options: {
                   <a href="${baseUrl()}/terms" style="color:${SUBTLE};text-decoration:underline;">Terms</a>
                   &nbsp;·&nbsp;
                   <a href="${baseUrl()}/privacy" style="color:${SUBTLE};text-decoration:underline;">Privacy</a>
-                  &nbsp;·&nbsp; Buzz and Bugs
+                  &nbsp;·&nbsp; DevHive
                 </p>
               </td>
             </tr>
@@ -186,13 +188,13 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
         subject: 'Confirm your email address',
         html: layout({
           title: 'Confirm your email address',
-          preheader: 'Your Buzz and Bugs verification code.',
+          preheader: 'Your DevHive verification code.',
           body:
             eyebrow('Email verification') +
             heading('Confirm your email address') +
             paragraph(greeting(params)) +
             paragraph(
-              'Enter this code to finish setting up your Buzz and Bugs account. It expires in ' +
+              'Enter this code to finish setting up your DevHive account. It expires in ' +
                 `${expires} minutes and can be used once.`,
             ) +
             codeBlock(params.code ?? '') +
@@ -213,7 +215,7 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
         subject: 'Reset your password',
         html: layout({
           title: 'Reset your password',
-          preheader: 'Your Buzz and Bugs password reset code.',
+          preheader: 'Your DevHive password reset code.',
           body:
             eyebrow('Password reset') +
             heading('Reset your password') +
@@ -232,18 +234,69 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
         ]),
       };
 
+    case 'otp-email-change':
+      return {
+        subject: 'Confirm your new email address',
+        html: layout({
+          title: 'Confirm your new email address',
+          preheader: 'Your DevHive email change code.',
+          body:
+            eyebrow('Email change') +
+            heading('Confirm your new email address') +
+            paragraph(greeting(params)) +
+            paragraph(
+              `Enter this code to start using this address for DevHive. It expires in ${expires} minutes and can be used once.`,
+            ) +
+            codeBlock(params.code ?? '') +
+            note(
+              'Your current address keeps working until you confirm this code. If you did not ask for this, ignore this email and nothing will change.',
+            ),
+        }),
+        text: plain([
+          'Confirm your new email address',
+          `Your code: ${params.code}`,
+          `It expires in ${expires} minutes.`,
+          'Your current address keeps working until you confirm this code.',
+        ]),
+      };
+
+    case 'admin-password-reset':
+      return {
+        subject: 'DevHive operator password reset',
+        html: layout({
+          title: 'Reset the operator password',
+          preheader: 'Your DevHive operator password reset code.',
+          body:
+            eyebrow('Operator console') +
+            heading('Reset the operator password') +
+            paragraph(
+              `Enter this code in the admin portal to choose a new password. It expires in ${expires} minutes and can be used once.`,
+            ) +
+            codeBlock(params.code ?? '') +
+            note(
+              'If you did not request this, someone has access to this mailbox. Change the mailbox password and review the audit log.',
+            ),
+        }),
+        text: plain([
+          'Reset the operator password',
+          `Your code: ${params.code}`,
+          `It expires in ${expires} minutes.`,
+          'If you did not request this, someone has access to this mailbox.',
+        ]),
+      };
+
     case 'otp-account-deletion':
       return {
         subject: 'Confirm your account deletion',
         html: layout({
           title: 'Confirm your account deletion',
-          preheader: 'Your Buzz and Bugs account deletion code.',
+          preheader: 'Your DevHive account deletion code.',
           body:
             eyebrow('Account deletion') +
             heading('Confirm your account deletion') +
             paragraph(greeting(params)) +
             paragraph(
-              'Enter this code to schedule the deletion of your Buzz and Bugs account. Once confirmed, you are signed out and the account is deleted after seven days.',
+              'Enter this code to schedule the deletion of your DevHive account. Once confirmed, you are signed out and the account is deleted after seven days.',
             ) +
             codeBlock(params.code ?? '') +
             note(
@@ -260,24 +313,24 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
 
     case 'welcome':
       return {
-        subject: 'Welcome to Buzz and Bugs',
+        subject: 'Welcome to DevHive',
         html: layout({
-          title: 'Welcome to Buzz and Bugs',
+          title: 'Welcome to DevHive',
           preheader: 'Your account is ready.',
           body:
             eyebrow('Account') +
-            heading('Welcome to Buzz and Bugs') +
+            heading('Welcome to DevHive') +
             paragraph(greeting(params)) +
             paragraph(
               `Your account <strong style="color:${INK};">@${escapeHtml(
                 params.username ?? '',
               )}</strong> is ready. The feed is chronological, the sections are yours to arrange, and nothing is ranked against your attention.`,
             ) +
-            button(root, 'Open Buzz and Bugs') +
+            button(root, 'Open DevHive') +
             note('You can change your display name, bio and links from Settings at any time.'),
         }),
         text: plain([
-          'Welcome to Buzz and Bugs',
+          'Welcome to DevHive',
           `Your account @${params.username ?? ''} is ready.`,
           `Open the platform: ${root}`,
         ]),
@@ -294,7 +347,7 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
             heading('Your password was changed') +
             paragraph(greeting(params)) +
             paragraph(
-              'The password on your Buzz and Bugs account was changed, and every active session was signed out on all devices.',
+              'The password on your DevHive account was changed, and every active session was signed out on all devices.',
             ) +
             button(`${root}/forgot-password`, 'Reset your password') +
             note(
@@ -433,7 +486,7 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
             heading('Your account is scheduled for deletion') +
             paragraph(greeting(params)) +
             paragraph(
-              'You asked us to delete your Buzz and Bugs account. It will be permanently deleted on the date below, and you have been signed out.',
+              'You asked us to delete your DevHive account. It will be permanently deleted on the date below, and you have been signed out.',
             ) +
             details([
               { label: 'Deletion date', value: params.deletionDate ?? 'the scheduled date' },
@@ -441,14 +494,14 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
             ]) +
             button(`${root}/settings/account`, 'Cancel deletion') +
             note(
-              'Until the deletion date you can sign in and cancel. After it passes, your profile and personal information are removed and your username is released. Your posts and replies remain public under the name "Squashed Bug".',
+              'Until the deletion date you can sign in and cancel. After it passes, your profile and personal information are removed and your username is released. Your posts and replies remain public under the name "Developer 404".',
             ),
         }),
         text: plain([
           'Your account is scheduled for deletion',
           `Deletion date: ${params.deletionDate ?? 'the scheduled date'}`,
           `Cancel before then: ${root}/settings/account`,
-          'After deletion your posts remain public under the name "Squashed Bug".',
+          'After deletion your posts remain public under the name "Developer 404".',
         ]),
       };
 
@@ -463,7 +516,7 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
             heading('Your account deletion was cancelled') +
             paragraph(greeting(params)) +
             paragraph(
-              'The scheduled deletion of your Buzz and Bugs account has been cancelled and the request has been removed. Your account and content are unchanged.',
+              'The scheduled deletion of your DevHive account has been cancelled and the request has been removed. Your account and content are unchanged.',
             ) +
             button(`${root}/buzz`, 'Return to Buzz') +
             note(
@@ -480,7 +533,7 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
 
     case 'account-deleted':
       return {
-        subject: 'Your Buzz and Bugs account was deleted',
+        subject: 'Your DevHive account was deleted',
         html: layout({
           title: 'Your account was deleted',
           preheader: 'Your personal information has been removed.',
@@ -488,14 +541,14 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
             eyebrow('Account') +
             heading('Your account was deleted') +
             paragraph(
-              'Your Buzz and Bugs account and personal information have been permanently deleted. Your public posts and replies remain visible under the name "Squashed Bug" and are no longer linked to you.',
+              'Your DevHive account and personal information have been permanently deleted. Your public posts and replies remain visible under the name "Developer 404" and are no longer linked to you.',
             ) +
             note('You can create a new account with this email address at any time.'),
         }),
         text: plain([
           'Your account was deleted',
           'Your personal information has been permanently deleted.',
-          'Your posts remain visible under the name "Squashed Bug".',
+          'Your posts remain visible under the name "Developer 404".',
         ]),
       };
 
@@ -566,11 +619,11 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
 
     default:
       return {
-        subject: 'Buzz and Bugs',
+        subject: 'DevHive',
         html: layout({
-          title: 'Buzz and Bugs',
+          title: 'DevHive',
           preheader: 'You have a new message.',
-          body: heading('Buzz and Bugs') + paragraph('You have a new notification.'),
+          body: heading('DevHive') + paragraph('You have a new notification.'),
         }),
         text: 'You have a new notification.',
       };

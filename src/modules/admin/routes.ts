@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { sendData, sendPage } from '../../lib/http.js';
 import { AppError, notFound } from '../../lib/errors.js';
-import { verifyPassword } from '../auth/password.js';
+import { verifyPassword, dummyPasswordHash } from '../auth/password.js';
 import {
   clearAdminCookies,
   requireAdmin,
@@ -17,9 +17,11 @@ import { refreshSource, ensureSources } from '../external/service.js';
 import { adapterByKey } from '../external/registry.js';
 import { getBanState, countActiveWarnings } from '../moderation/penalties.js';
 import { env } from '../../config/env.js';
+import { ADMIN_USERNAME } from '../../config/constants.js';
 import { decodeCursor, encodeCursor } from '../../lib/pagination.js';
 import { toPublicAuthor } from '../users/serialize.js';
 import { countVisiblePosts } from '../posts/service.js';
+import { completeAdminPasswordReset, requestAdminPasswordReset } from './password-reset.js';
 
 const pageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -35,22 +37,20 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ['Admin'],
         summary: 'Admin sign-in',
         body: z.object({
-          username: z.string().min(1).max(64),
+          username: z.string().trim().min(1).max(64),
           password: z.string().min(1).max(200),
         }),
       },
     },
     async (request, reply) => {
-      const admin = await prisma.adminUser.findUnique({
-        where: { username: request.body.username },
-      });
+      const usernameMatches = request.body.username.toLowerCase() === ADMIN_USERNAME.toLowerCase();
+      const admin = usernameMatches
+        ? await prisma.adminUser.findUnique({ where: { username: ADMIN_USERNAME } })
+        : null;
 
       const ok = admin
         ? await verifyPassword(admin.passwordHash, request.body.password)
-        : await verifyPassword(
-            '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHR2YWx1ZQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-            request.body.password,
-          ).catch(() => false);
+        : await verifyPassword(await dummyPasswordHash(), request.body.password);
 
       if (!admin || !ok) {
         request.log.warn({ ip: request.ip }, 'admin login failed');
@@ -74,6 +74,41 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
         admin: { id: admin.id, username: admin.username },
         expiresAt: session.session.expiresAt.toISOString(),
       });
+    },
+  );
+
+  app.post(
+    '/admin/auth/password/request',
+    {
+      config: { rateLimit: { max: 5, timeWindow: '1 hour' } },
+      schema: {
+        tags: ['Admin'],
+        summary: 'Send a password reset code to the operator email',
+      },
+    },
+    async (request, reply) => {
+      await requestAdminPasswordReset(request.ip);
+      return sendData(reply, { status: 'sent' }, 202);
+    },
+  );
+
+  app.post(
+    '/admin/auth/password/complete',
+    {
+      config: { rateLimit: { max: 10, timeWindow: '15 minutes' } },
+      schema: {
+        tags: ['Admin'],
+        summary: 'Set a new operator password using an emailed code',
+        body: z.object({
+          code: z.string().regex(/^\d{6}$/),
+          newPassword: z.string().min(12).max(128),
+        }),
+      },
+    },
+    async (request, reply) => {
+      await completeAdminPasswordReset(request.body);
+      clearAdminCookies(reply);
+      return sendData(reply, { status: 'updated' });
     },
   );
 
