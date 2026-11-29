@@ -19,9 +19,9 @@ import {
   purgeResolvedModerationCases,
 } from '../src/modules/moderation/service.js';
 import { REPORT_DAILY_LIMIT, ADMIN_USERNAME } from '../src/config/constants.js';
-import { sectionLimitFor } from '../src/modules/external/service.js';
+import { sectionLimitFor } from '../src/modules/external/sections.js';
 import { sliceFeedXml } from '../src/modules/external/feed.js';
-import { parseIsoDuration } from '../src/modules/external/sources/trending.js';
+import { parseIsoDuration } from '../src/modules/external/sources/youtube.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { extractTokenFromLink } from './helpers/mailbox.js';
 
@@ -585,9 +585,11 @@ describe('external content rules', () => {
     await resetDatabase();
   });
 
-  it('keeps fifty news items per section and twenty-five podcasts', () => {
-    expect(sectionLimitFor('NEWS')).toBe(50);
-    expect(sectionLimitFor('PODCAST')).toBe(25);
+  it('keeps the declared per-tab section limits', () => {
+    expect(sectionLimitFor('DISCOVER')).toBe(30);
+    expect(sectionLimitFor('TECHNOLOGY')).toBe(60);
+    expect(sectionLimitFor('DEVELOPMENT')).toBe(60);
+    expect(sectionLimitFor('CYBERSECURITY')).toBe(40);
   });
 
   it('parses ISO-8601 video durations', () => {
@@ -610,14 +612,14 @@ describe('external content rules', () => {
     expect(sliced).not.toContain('Three');
   });
 
-  it('serves podcasts separately from trending', async () => {
+  it('serves podcasts and repositories as separate sections of Discover', async () => {
     const app = await getApp();
     await prisma.externalItem.createMany({
       data: [
         {
           sourceKey: 'podcast-changelog',
-          kind: 'PODCAST',
-          section: 'changelog',
+          kind: 'DISCOVER',
+          section: 'podcasts',
           externalId: 'podcast-changelog:1',
           title: 'Episode one',
           url: 'https://changelog.com/podcast/1',
@@ -625,8 +627,8 @@ describe('external content rules', () => {
         },
         {
           sourceKey: 'github-repositories',
-          kind: 'TRENDING',
-          section: 'repositories',
+          kind: 'DISCOVER',
+          section: 'open-source',
           externalId: 'github-repositories:1',
           title: 'owner/repo',
           url: 'https://github.com/owner/repo',
@@ -635,20 +637,16 @@ describe('external content rules', () => {
       ],
     });
 
-    const podcasts = await app.inject({ method: 'GET', url: '/api/v1/podcasts' });
-    expect(podcasts.statusCode).toBe(200);
-    const podcastSections = podcasts
-      .json()
-      .data.sections.map((section: { section: string }) => section.section);
-    expect(podcastSections).toEqual(['changelog']);
+    const discover = await app.inject({ method: 'GET', url: '/api/v1/content/discover' });
+    expect(discover.statusCode).toBe(200);
+    const sections = discover.json().data.sections as Array<{
+      key: string;
+      presentation: string;
+    }>;
+    expect(sections.map((section) => section.key)).toEqual(['open-source', 'podcasts']);
+    expect(sections.map((section) => section.presentation)).toEqual(['repository', 'podcast']);
 
-    const trending = await app.inject({ method: 'GET', url: '/api/v1/trending' });
-    const trendingSections = trending
-      .json()
-      .data.sections.map((section: { section: string }) => section.section);
-    expect(trendingSections).not.toContain('podcasts');
-
-    const unknown = await app.inject({ method: 'GET', url: '/api/v1/podcasts/nope' });
+    const unknown = await app.inject({ method: 'GET', url: '/api/v1/content/discover/nope' });
     expect(unknown.statusCode).toBe(404);
   });
 });

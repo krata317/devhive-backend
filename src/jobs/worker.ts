@@ -30,36 +30,33 @@ const QUEUE_OPTIONS: Record<string, PgBoss.Queue> = {
     retryBackoff: true,
     expireInSeconds: 120,
   },
-  [QUEUE.newsRefresh]: {
-    name: QUEUE.newsRefresh,
+  [QUEUE.discoverRefresh]: {
+    name: QUEUE.discoverRefresh,
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
     // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
+    expireInSeconds: 900,
+  },
+  [QUEUE.technologyRefresh]: {
+    name: QUEUE.technologyRefresh,
+    retryLimit: 2,
+    retryDelay: 300,
+    retryBackoff: true,
     expireInSeconds: 600,
   },
-  [QUEUE.eventsRefresh]: {
-    name: QUEUE.eventsRefresh,
+  [QUEUE.developmentRefresh]: {
+    name: QUEUE.developmentRefresh,
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
-    // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
     expireInSeconds: 600,
   },
-  [QUEUE.trendingRefresh]: {
-    name: QUEUE.trendingRefresh,
+  [QUEUE.cybersecurityRefresh]: {
+    name: QUEUE.cybersecurityRefresh,
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
-    // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
-    expireInSeconds: 600,
-  },
-  [QUEUE.podcastRefresh]: {
-    name: QUEUE.podcastRefresh,
-    retryLimit: 2,
-    retryDelay: 300,
-    retryBackoff: true,
-    // A refresh run must finish well inside its schedule; a stuck source is failed and retried.
     expireInSeconds: 600,
   },
   [QUEUE.moderationCaseRetention]: {
@@ -122,24 +119,24 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
     runBatch(QUEUE.moderationProcess, jobs, (data) => processModerationCase(data.caseId)),
   );
 
-  await boss.work(QUEUE.newsRefresh, { batchSize: 1 }, async () => {
-    const results = await refreshKind('NEWS');
-    logger.info({ results }, 'news refresh finished');
+  await boss.work(QUEUE.discoverRefresh, { batchSize: 1 }, async () => {
+    const results = await refreshKind('DISCOVER');
+    logger.info({ results }, 'discover refresh finished');
   });
 
-  await boss.work(QUEUE.eventsRefresh, { batchSize: 1 }, async () => {
-    const results = await refreshKind('EVENT');
-    logger.info({ results }, 'events refresh finished');
+  await boss.work(QUEUE.technologyRefresh, { batchSize: 1 }, async () => {
+    const results = await refreshKind('TECHNOLOGY');
+    logger.info({ results }, 'technology refresh finished');
   });
 
-  await boss.work(QUEUE.trendingRefresh, { batchSize: 1 }, async () => {
-    const results = await refreshKind('TRENDING');
-    logger.info({ results }, 'trending refresh finished');
+  await boss.work(QUEUE.developmentRefresh, { batchSize: 1 }, async () => {
+    const results = await refreshKind('DEVELOPMENT');
+    logger.info({ results }, 'development refresh finished');
   });
 
-  await boss.work(QUEUE.podcastRefresh, { batchSize: 1 }, async () => {
-    const results = await refreshKind('PODCAST');
-    logger.info({ results }, 'podcast refresh finished');
+  await boss.work(QUEUE.cybersecurityRefresh, { batchSize: 1 }, async () => {
+    const results = await refreshKind('CYBERSECURITY');
+    logger.info({ results }, 'cybersecurity refresh finished');
   });
 
   await boss.work(QUEUE.moderationCaseRetention, { batchSize: 1 }, async () => {
@@ -202,12 +199,22 @@ export const writeHeartbeat = async (): Promise<void> => {
   });
 };
 
+/**
+ * Queues from the previous content structure. Their schedules must be removed, otherwise they
+ * keep creating jobs that no worker handles after this release.
+ */
+const LEGACY_SCHEDULES = ['news.refresh', 'events.refresh', 'trending.refresh', 'podcast.refresh'];
+
 export const registerSchedules = async (boss: PgBoss): Promise<void> => {
+  for (const name of LEGACY_SCHEDULES) {
+    await boss.unschedule(name).catch(() => undefined);
+  }
+
   const schedules: Array<{ name: string; cron: string }> = [
-    { name: QUEUE.newsRefresh, cron: '*/30 * * * *' },
-    { name: QUEUE.eventsRefresh, cron: '0 * * * *' },
-    { name: QUEUE.trendingRefresh, cron: '5 * * * *' },
-    { name: QUEUE.podcastRefresh, cron: '15 * * * *' },
+    { name: QUEUE.discoverRefresh, cron: '*/30 * * * *' },
+    { name: QUEUE.technologyRefresh, cron: '5,35 * * * *' },
+    { name: QUEUE.developmentRefresh, cron: '10 * * * *' },
+    { name: QUEUE.cybersecurityRefresh, cron: '20,50 * * * *' },
     { name: QUEUE.moderationExpireAppeals, cron: '*/15 * * * *' },
     { name: QUEUE.moderationCaseRetention, cron: '25 3 * * *' },
     { name: QUEUE.accountDeletionPurge, cron: '10 * * * *' },

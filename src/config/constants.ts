@@ -23,12 +23,6 @@ export const NOTIFICATION_TTL_DAYS = 14;
 export const POST_RATE_LIMIT = 5;
 export const POST_RATE_WINDOW_MINUTES = 60;
 export const MAX_REPLIES_PER_ROOT = 10;
-export const NEWS_ITEMS_PER_SECTION = 50;
-export const EVENT_ITEMS_PER_SECTION = 25;
-export const TRENDING_ITEMS_PER_SECTION = 25;
-export const PODCAST_ITEMS_PER_SECTION = 25;
-/** Only the newest N entries are kept from each podcast feed, before the section cap applies. */
-export const PODCAST_ITEMS_PER_FETCH = 20;
 /**
  * How many external sources are fetched at once. A refresh run must finish well inside the
  * 30-minute news schedule, and one unresponsive publisher must not delay the rest.
@@ -62,20 +56,3 @@ export const DELETED_PROFILE_PATH = '/users/deleted';
 
 /** The single operator account. The username is fixed; only the password is configurable. */
 export const ADMIN_USERNAME = 'DevHiveAdmin';
-
-export const NEWS_SECTIONS = ['trending', 'leaders', 'ai', 'security', 'india'] as const;
-export const EVENT_SECTIONS = ['contests', 'hackathons', 'ctf'] as const;
-export const TRENDING_SECTIONS = [
-  'youtube',
-  'repositories',
-  'models',
-  'datasets',
-  'papers',
-] as const;
-export const PODCAST_SECTIONS = [
-  'changelog',
-  'freecodecamp',
-  'sedaily',
-  'infoq',
-  'syntax',
-] as const;

@@ -6,19 +6,20 @@ import { sendData } from '../../lib/http.js';
 import { requireUser } from '../../plugins/auth.js';
 import { parseNotificationPrefs, DEFAULT_NOTIFICATION_PREFS } from '../notifications/service.js';
 import { parseProfileVisibility } from '../users/serialize.js';
-import { EVENT_SECTIONS, NEWS_SECTIONS, TRENDING_SECTIONS } from '../../config/constants.js';
-
-const permutation = <T extends readonly [string, ...string[]]>(values: T) =>
-  z
-    .array(z.enum(values))
-    .refine((items) => new Set(items).size === items.length, 'Sections must be unique')
-    .refine(
-      (items) => items.length === values.length,
-      `All ${values.length} sections must be present`,
-    );
+import { normalizeSectionOrder, tabBySlug } from '../external/sections.js';
+import { AppError } from '../../lib/errors.js';
 
 const displayModeSchema = z.enum(['light', 'dark', 'system']);
-const accentColorSchema = z.enum(['violet', 'blue', 'green', 'amber', 'rose', 'teal', 'slate']);
+const accentColorSchema = z.enum([
+  'ember',
+  'violet',
+  'blue',
+  'green',
+  'amber',
+  'rose',
+  'teal',
+  'slate',
+]);
 
 const notificationPrefsSchema = z.object({
   social: z.object({ onPlatform: z.boolean(), email: z.boolean() }).partial().optional(),
@@ -27,15 +28,51 @@ const notificationPrefsSchema = z.object({
   content: z.object({ onPlatform: z.boolean(), email: z.boolean() }).partial().optional(),
 });
 
+const sectionOrderSchema = z.record(z.string().max(40), z.array(z.string().max(60)).max(20));
+
 const settingsSelect = {
   displayMode: true,
   accentColor: true,
-  newsOrder: true,
-  eventsOrder: true,
-  trendingOrder: true,
+  sectionOrder: true,
   profileVisibility: true,
   notificationPrefs: true,
 } as const;
+
+/**
+ * A saved order must be a complete permutation of a real tab. Rejecting anything else keeps
+ * the stored value meaningful instead of silently repairing a broken client.
+ */
+const assertValidOrders = (value: Record<string, string[]> | undefined): void => {
+  if (!value) return;
+
+  for (const [slug, order] of Object.entries(value)) {
+    const tab = tabBySlug(slug);
+    if (!tab) throw new AppError('BAD_REQUEST', `Unknown tab in section order: ${slug}`);
+
+    const expected = tab.sections.map((section) => section.key);
+    const complete =
+      order.length === expected.length &&
+      new Set(order).size === order.length &&
+      expected.every((key) => order.includes(key));
+
+    if (!complete) {
+      throw new AppError('BAD_REQUEST', `Section order for ${slug} must list every section once`);
+    }
+  }
+};
+
+const readSettings = (userId: string) =>
+  prisma.userSettings.findUnique({ where: { userId }, select: settingsSelect });
+
+const serialize = (settings: Awaited<ReturnType<typeof readSettings>>) => ({
+  displayMode: settings?.displayMode ?? 'system',
+  accentColor: settings?.accentColor ?? 'ember',
+  sectionOrder: normalizeSectionOrder(settings?.sectionOrder),
+  profileVisibility: parseProfileVisibility(settings?.profileVisibility),
+  notificationPrefs: parseNotificationPrefs(
+    settings?.notificationPrefs ?? DEFAULT_NOTIFICATION_PREFS,
+  ),
+});
 
 export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
@@ -46,23 +83,7 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request, reply) => {
       const auth = requireUser(request);
-      const settings =
-        (await prisma.userSettings.findUnique({
-          where: { userId: auth.user.id },
-          select: settingsSelect,
-        })) ?? null;
-
-      return sendData(reply, {
-        displayMode: settings?.displayMode ?? 'system',
-        accentColor: settings?.accentColor ?? 'violet',
-        newsOrder: settings?.newsOrder ?? [...NEWS_SECTIONS],
-        eventsOrder: settings?.eventsOrder ?? [...EVENT_SECTIONS],
-        trendingOrder: settings?.trendingOrder ?? [...TRENDING_SECTIONS],
-        profileVisibility: parseProfileVisibility(settings?.profileVisibility),
-        notificationPrefs: parseNotificationPrefs(
-          settings?.notificationPrefs ?? DEFAULT_NOTIFICATION_PREFS,
-        ),
-      });
+      return sendData(reply, serialize(await readSettings(auth.user.id)));
     },
   );
 
@@ -76,9 +97,7 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
         body: z.object({
           displayMode: displayModeSchema.optional(),
           accentColor: accentColorSchema.optional(),
-          newsOrder: permutation(NEWS_SECTIONS).optional(),
-          eventsOrder: permutation(EVENT_SECTIONS).optional(),
-          trendingOrder: permutation(TRENDING_SECTIONS).optional(),
+          sectionOrder: sectionOrderSchema.optional(),
           profileVisibility: z
             .object({
               about: z.boolean().optional(),
@@ -93,10 +112,8 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request, reply) => {
       const auth = requireUser(request);
-      const current = await prisma.userSettings.findUnique({
-        where: { userId: auth.user.id },
-        select: settingsSelect,
-      });
+      assertValidOrders(request.body.sectionOrder);
+      const current = await readSettings(auth.user.id);
 
       const mergedVisibility = {
         ...parseProfileVisibility(current?.profileVisibility),
@@ -115,39 +132,34 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
           }
         : currentPrefs;
 
+      const mergedOrder = request.body.sectionOrder
+        ? normalizeSectionOrder({
+            ...normalizeSectionOrder(current?.sectionOrder),
+            ...request.body.sectionOrder,
+          })
+        : normalizeSectionOrder(current?.sectionOrder);
+
       const updated = await prisma.userSettings.upsert({
         where: { userId: auth.user.id },
         create: {
           userId: auth.user.id,
           displayMode: request.body.displayMode ?? 'system',
-          accentColor: request.body.accentColor ?? 'violet',
-          newsOrder: request.body.newsOrder ?? [...NEWS_SECTIONS],
-          eventsOrder: request.body.eventsOrder ?? [...EVENT_SECTIONS],
-          trendingOrder: request.body.trendingOrder ?? [...TRENDING_SECTIONS],
+          accentColor: request.body.accentColor ?? 'ember',
+          sectionOrder: mergedOrder as unknown as Prisma.InputJsonValue,
           profileVisibility: mergedVisibility,
           notificationPrefs: mergedPrefs as unknown as Prisma.InputJsonValue,
         },
         update: {
           ...(request.body.displayMode ? { displayMode: request.body.displayMode } : {}),
           ...(request.body.accentColor ? { accentColor: request.body.accentColor } : {}),
-          ...(request.body.newsOrder ? { newsOrder: request.body.newsOrder } : {}),
-          ...(request.body.eventsOrder ? { eventsOrder: request.body.eventsOrder } : {}),
-          ...(request.body.trendingOrder ? { trendingOrder: request.body.trendingOrder } : {}),
+          sectionOrder: mergedOrder as unknown as Prisma.InputJsonValue,
           profileVisibility: mergedVisibility,
           notificationPrefs: mergedPrefs as unknown as Prisma.InputJsonValue,
         },
         select: settingsSelect,
       });
 
-      return sendData(reply, {
-        displayMode: updated.displayMode,
-        accentColor: updated.accentColor,
-        newsOrder: updated.newsOrder,
-        eventsOrder: updated.eventsOrder,
-        trendingOrder: updated.trendingOrder,
-        profileVisibility: parseProfileVisibility(updated.profileVisibility),
-        notificationPrefs: parseNotificationPrefs(updated.notificationPrefs),
-      });
+      return sendData(reply, serialize(updated));
     },
   );
 };

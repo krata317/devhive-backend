@@ -21,9 +21,17 @@ describe('settings', () => {
     expect(response.statusCode).toBe(200);
     const data = response.json().data;
     expect(data.displayMode).toBe('system');
-    expect(data.accentColor).toBe('violet');
-    expect(data.newsOrder).toEqual(['trending', 'leaders', 'ai', 'security', 'india']);
-    expect(data.eventsOrder).toEqual(['contests', 'hackathons', 'ctf']);
+    expect(data.accentColor).toBe('ember');
+    expect(data.sectionOrder.discover).toEqual([
+      'hackathons',
+      'contests',
+      'ctf',
+      'youtube',
+      'open-source',
+      'hugging-face',
+      'podcasts',
+    ]);
+    expect(data.sectionOrder.technology).toEqual(['news', 'communities', 'indian-tech']);
     expect(data.notificationPrefs.account.email).toBe(true);
     expect(data.notificationPrefs.social.email).toBe(false);
   });
@@ -39,9 +47,9 @@ describe('settings', () => {
       payload: {
         displayMode: 'dark',
         accentColor: 'teal',
-        newsOrder: ['security', 'ai', 'trending', 'leaders', 'india'],
-        eventsOrder: ['ctf', 'contests', 'hackathons'],
-        trendingOrder: ['papers', 'datasets', 'models', 'repositories', 'youtube'],
+        sectionOrder: {
+          technology: ['indian-tech', 'news', 'communities'],
+        },
         notificationPrefs: { social: { email: true } },
       },
     });
@@ -63,7 +71,7 @@ describe('settings', () => {
     });
     expect(read.json().data.displayMode).toBe('dark');
     expect(read.json().data.accentColor).toBe('teal');
-    expect(read.json().data.newsOrder[0]).toBe('security');
+    expect(read.json().data.sectionOrder.technology[0]).toBe('indian-tech');
     expect(read.json().data.notificationPrefs.social.email).toBe(true);
     expect(read.json().data.notificationPrefs.social.onPlatform).toBe(true);
   });
@@ -76,7 +84,7 @@ describe('settings', () => {
       method: 'PATCH',
       url: '/api/v1/settings',
       headers: bearer(user.token),
-      payload: { newsOrder: ['trending', 'trending', 'ai', 'security', 'leaders'] },
+      payload: { sectionOrder: { technology: ['news', 'news', 'communities'] } },
     });
     expect(duplicates.statusCode).toBe(400);
 
@@ -84,7 +92,7 @@ describe('settings', () => {
       method: 'PATCH',
       url: '/api/v1/settings',
       headers: bearer(user.token),
-      payload: { eventsOrder: ['hackathons'] },
+      payload: { sectionOrder: { technology: ['news'] } },
     });
     expect(missing.statusCode).toBe(400);
 
@@ -92,12 +100,12 @@ describe('settings', () => {
       method: 'PATCH',
       url: '/api/v1/settings',
       headers: bearer(user.token),
-      payload: { trendingOrder: ['youtube', 'nope', 'models', 'datasets', 'papers', 'podcasts'] },
+      payload: { sectionOrder: { nonsense: ['anything'] } },
     });
     expect(unknown.statusCode).toBe(400);
   });
 
-  it('uses the saved news order when listing sections', async () => {
+  it('uses the saved section order when listing a tab', async () => {
     const user = await createUser({ username: 'ordered' });
     const app = await getApp();
 
@@ -105,19 +113,19 @@ describe('settings', () => {
       data: [
         {
           sourceKey: 'theverge',
-          kind: 'NEWS',
-          section: 'trending',
+          kind: 'TECHNOLOGY',
+          section: 'news',
           externalId: 'theverge:1',
-          title: 'Trending story',
+          title: 'News story',
           url: 'https://example.com/1',
           publishedAt: new Date(),
         },
         {
-          sourceKey: 'bleepingcomputer',
-          kind: 'NEWS',
-          section: 'security',
-          externalId: 'bleepingcomputer:1',
-          title: 'Security story',
+          sourceKey: 'hackernews',
+          kind: 'TECHNOLOGY',
+          section: 'communities',
+          externalId: 'hackernews:1',
+          title: 'Community story',
           url: 'https://example.com/2',
           publishedAt: new Date(),
         },
@@ -128,16 +136,18 @@ describe('settings', () => {
       method: 'PATCH',
       url: '/api/v1/settings',
       headers: bearer(user.token),
-      payload: { newsOrder: ['security', 'ai', 'trending', 'leaders', 'india'] },
+      payload: {
+        sectionOrder: { technology: ['communities', 'indian-tech', 'news'] },
+      },
     });
 
     const response = await app.inject({
       method: 'GET',
-      url: '/api/v1/news',
+      url: '/api/v1/content/technology',
       headers: bearer(user.token),
     });
 
-    const sections = response.json().data.sections as Array<{ section: string }>;
-    expect(sections.map((entry) => entry.section)).toEqual(['security', 'trending']);
+    const sections = response.json().data.sections as Array<{ key: string }>;
+    expect(sections.map((entry) => entry.key)).toEqual(['communities', 'news']);
   });
 });

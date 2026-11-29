@@ -1,15 +1,16 @@
 import type { SourceKind } from '@prisma/client';
-import { newsAdapters } from './sources/news.js';
+import { feedAdapters } from './sources/feeds.js';
 import { eventAdapters } from './sources/events.js';
 import { trendingAdapters } from './sources/trending.js';
-import { podcastAdapters } from './sources/podcasts.js';
+import { youtubeAdapters } from './sources/youtube.js';
 import type { SourceAdapter } from './types.js';
 
+/** Every source, in one list. Tabs and sections are declared in `sections.ts`. */
 export const allAdapters: SourceAdapter[] = [
-  ...newsAdapters,
+  ...feedAdapters,
   ...eventAdapters,
   ...trendingAdapters,
-  ...podcastAdapters,
+  ...youtubeAdapters,
 ];
 
 export const adaptersForKind = (kind: SourceKind): SourceAdapter[] =>

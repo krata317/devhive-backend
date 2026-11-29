@@ -906,9 +906,7 @@ export const exportAccountData = async (userId: string) => {
         select: {
           displayMode: true,
           accentColor: true,
-          newsOrder: true,
-          eventsOrder: true,
-          trendingOrder: true,
+          sectionOrder: true,
           profileVisibility: true,
           notificationPrefs: true,
         },

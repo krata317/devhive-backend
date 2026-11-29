@@ -44,7 +44,7 @@ const toIsoDate = (value: unknown): Date | null => {
 const hackathonAdapter: SourceAdapter = {
   key: 'brabble-hackathons',
   name: 'Hackathons',
-  kind: 'EVENT',
+  kind: 'DISCOVER',
   section: 'hackathons',
   url: 'https://brabble.ai/rss/hackathons.xml',
   async fetchItems() {
@@ -74,7 +74,7 @@ const hackathonAdapter: SourceAdapter = {
 const leetcodeAdapter: SourceAdapter = {
   key: 'leetcode-contests',
   name: 'LeetCode Contests',
-  kind: 'EVENT',
+  kind: 'DISCOVER',
   section: 'contests',
   url: 'https://leetcode.com/graphql',
   async fetchItems(): Promise<RawExternalItem[]> {
@@ -132,7 +132,7 @@ const leetcodeAdapter: SourceAdapter = {
 const codechefAdapter: SourceAdapter = {
   key: 'codechef-contests',
   name: 'CodeChef Contests',
-  kind: 'EVENT',
+  kind: 'DISCOVER',
   section: 'contests',
   url: 'https://www.codechef.com/api/list/contests/all?sort_by=START&sorting_order=asc&offset=0&mode=all',
   async fetchItems(): Promise<RawExternalItem[]> {
@@ -170,7 +170,7 @@ const codechefAdapter: SourceAdapter = {
 const codeforcesAdapter: SourceAdapter = {
   key: 'codeforces-contests',
   name: 'Codeforces Contests',
-  kind: 'EVENT',
+  kind: 'DISCOVER',
   section: 'contests',
   url: 'https://codeforces.com/api/contest.list?gym=false',
   async fetchItems(): Promise<RawExternalItem[]> {
@@ -212,9 +212,9 @@ const codeforcesAdapter: SourceAdapter = {
 const ctftimeAdapter: SourceAdapter = {
   key: 'ctftime',
   name: 'CTFtime',
-  kind: 'EVENT',
+  kind: 'DISCOVER',
   section: 'ctf',
-  url: 'https://ctftime.org/api/v1/events/?limit=20',
+  url: 'https://ctftime.org/api/v1/events/?limit=25',
   async fetchItems(): Promise<RawExternalItem[]> {
     const payload = await getJson(this.url);
     return asArray(payload).flatMap<RawExternalItem>((entry) => {

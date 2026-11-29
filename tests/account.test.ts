@@ -166,6 +166,27 @@ describe('account features', () => {
     expect(oldLogin.statusCode).toBe(401);
   });
 
+  it('rejects an operator password below the twelve-character policy', async () => {
+    await bootstrapAdmin();
+    const app = await getApp();
+
+    await app.inject({ method: 'POST', url: '/api/v1/admin/auth/password/request' });
+    const code = extractOtp(env.ADMIN_EMAIL);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/auth/password/complete',
+      payload: { code, newPassword: 'short123' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    const body = response.json() as {
+      error: { code: string; details?: Array<{ path?: string; message?: string }> };
+    };
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.details?.[0]?.path).toBe('newPassword');
+  });
+
   it('renders link preview metadata and hides removed posts', async () => {
     const app = await getApp();
     const author = await createUser({ username: 'previewer' });

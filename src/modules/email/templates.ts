@@ -47,15 +47,16 @@ export interface EmailParams {
    across email clients.
 -------------------------------------------------------------------------- */
 
-const INK = '#111827';
-const MUTED = '#4B5563';
-const SUBTLE = '#9CA3AF';
-const LINE = '#E5E7EB';
-const CANVAS = '#FAFAFB';
-const SURFACE = '#FFFFFF';
-const ACCENT = '#6366F1';
+const INK = '#181610';
+const MUTED = '#5C574B';
+const SUBTLE = '#918A7A';
+const LINE = '#E3DED3';
+const CANVAS = '#F6F4EF';
+const SURFACE = '#FFFEFB';
+const ACCENT = '#B8431F';
 
 const SANS = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const SERIF = "Georgia,'Times New Roman',Cambria,serif";
 const MONO = "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
 
 const escapeHtml = (value: string): string =>
@@ -90,9 +91,9 @@ const layout = (options: {
         <td align="center">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${SURFACE};border:1px solid ${LINE};border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="padding:20px 32px;border-bottom:1px solid ${LINE};">
-                <span style="font-family:${SANS};font-size:17px;font-weight:700;letter-spacing:-0.02em;color:${INK};">DevHive</span>
-                <span style="display:inline-block;width:6px;height:6px;border-radius:999px;background:${ACCENT};margin-left:6px;vertical-align:middle;"></span>
+              <td style="padding:22px 32px;border-bottom:1px solid ${LINE};">
+                <span style="font-family:${SERIF};font-size:21px;font-weight:400;letter-spacing:-0.02em;color:${INK};">DevHive</span>
+                <span style="display:inline-block;width:5px;height:5px;border-radius:999px;background:${ACCENT};margin-left:7px;vertical-align:middle;"></span>
               </td>
             </tr>
             <tr>
@@ -124,7 +125,7 @@ const eyebrow = (label: string): string =>
   )}</p>`;
 
 const heading = (text: string): string =>
-  `<h1 style="margin:0 0 16px;font-family:${SANS};font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:${INK};font-weight:700;">${escapeHtml(
+  `<h1 style="margin:0 0 16px;font-family:${SERIF};font-size:27px;line-height:1.15;letter-spacing:-0.02em;color:${INK};font-weight:400;">${escapeHtml(
     text,
   )}</h1>`;
 
@@ -137,7 +138,7 @@ const button = (url: string, label: string): string =>
       <td style="background:${ACCENT};border-radius:10px;">
         <a href="${escapeHtml(
           url,
-        )}" style="display:inline-block;padding:12px 22px;font-family:${SANS};font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;">${escapeHtml(
+        )}" style="display:inline-block;padding:12px 22px;font-family:${SANS};font-size:14px;font-weight:600;color:#FFF8F3;text-decoration:none;">${escapeHtml(
           label,
         )}</a>
       </td>
@@ -195,7 +196,9 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
               `Use this one-time code to finish creating your DevHive account. It expires in ${expires} minutes.`,
             ) +
             codeBlock(params.code ?? '') +
-            note("Didn't request this? You can safely ignore this email — no account will be created."),
+            note(
+              "Didn't request this? You can safely ignore this email — no account will be created.",
+            ),
         }),
         text: plain([
           'Verify your email address',
@@ -319,10 +322,10 @@ export const renderEmail = (template: EmailTemplate, params: EmailParams): Email
             paragraph(
               `Your account <strong style="color:${INK};">@${escapeHtml(
                 params.username ?? '',
-              )}</strong> is all set. Dive into chronological engineering discussions, curated tech news, trending repos, podcasts, and upcoming events.`,
+              )}</strong> is ready. Start a thread, follow a few people, or just read for a while — there's no rush here.`,
             ) +
             button(root, 'Open DevHive') +
-            note('You can customize your theme, bio, and feed layout anytime in Settings.'),
+            note('Your profile, appearance and privacy settings live in Settings.'),
         }),
         text: plain([
           'Welcome to DevHive',

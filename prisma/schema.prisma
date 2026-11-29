@@ -61,10 +61,10 @@ enum EmailStatus {
 }
 
 enum SourceKind {
-  NEWS
-  EVENT
-  TRENDING
-  PODCAST
+  DISCOVER
+  TECHNOLOGY
+  DEVELOPMENT
+  CYBERSECURITY
 }
 
 enum AuditActor {
@@ -115,10 +115,9 @@ model UserSettings {
   id                String   @id @default(cuid())
   userId            String   @unique
   displayMode       String   @default("system")
-  accentColor       String   @default("violet")
-  newsOrder         String[] @default(["trending", "leaders", "ai", "security", "india"])
-  eventsOrder       String[] @default(["contests", "hackathons", "ctf"])
-  trendingOrder     String[] @default(["youtube", "repositories", "models", "datasets", "papers"])
+  accentColor       String   @default("ember")
+  /** Ordered section keys per tab, e.g. { "discover": ["hackathons", ...] }. */
+  sectionOrder      Json?
   profileVisibility Json     @default("{\"about\":true,\"socialLinks\":true,\"followers\":true,\"following\":true}")
   notificationPrefs Json     @default("{\"social\":{\"onPlatform\":true,\"email\":false},\"account\":{\"onPlatform\":true,\"email\":true},\"community\":{\"onPlatform\":false,\"email\":false},\"content\":{\"onPlatform\":true,\"email\":false}}")
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)

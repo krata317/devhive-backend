@@ -1,15 +1,16 @@
 # DevHive — Backend
 
-REST API and background worker for **DevHive**, a developer community platform.
+The API and background worker behind **DevHive**, a quieter place to keep up with the work of
+building software.
 
-The backend covers accounts and sessions, profiles, posts (Buzz), replies, votes, follows, blocking,
-report-driven moderation with appeals, warnings and bans, cached external news/events/trending
-content, notifications, user settings, an admin API and persistent background jobs.
+It covers accounts and sessions, profiles, Buzz threads, replies and votes; follows and blocking;
+report-driven moderation with appeals, warnings and bans; cached external content across four
+tabs; notifications; settings; the operator API; and the jobs that keep content fresh.
 
-The website is the only client today. The API itself is client-agnostic: browsers authenticate with
-a cookie, and any non-browser client can send the same session token as a bearer token.
+The website is the only client today. The API is client-agnostic: browsers authenticate with a
+cookie, and any other client can send the same session token as a bearer token.
 
-This document covers local development.
+This document covers local development and the production checklist.
 
 ---
 
@@ -47,7 +48,7 @@ There are no paid services and no Redis: the stack needs Node.js and PostgreSQL,
 Optional, only for the features that need them:
 
 - An OpenAI API key — required for content moderation on **edits** and for report triage.
-- A YouTube Data API key — required for the YouTube trending section.
+- A YouTube Data API key — required for the YouTube section in Discover.
 - A Gmail account with an App Password — required to send real email.
 
 ---
@@ -226,7 +227,7 @@ A healthy response looks like:
 
 ### What the worker does
 
-The worker owns every background task: refreshing news/events/trending caches, sending queued
+The worker owns every background task: refreshing the content tabs, sending queued
 email, running moderation triage, expiring appeals, purging deleted accounts, cleaning up
 notifications and expired tokens, and writing its own heartbeat.
 
@@ -283,7 +284,7 @@ Tests use mocked external services, a fake mail transport and no API keys, so th
 | `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME`          | yes      | Sender identity. For Gmail this must match `SMTP_USER`.                                                                              |
 | `OPENAI_API_KEY`                                | optional | Enables moderation triage and post-edit checks.                                                                                      |
 | `OPENAI_MODERATION_MODEL`                       | no       | Defaults to `omni-moderation-latest`.                                                                                                |
-| `YOUTUBE_API_KEY`                               | optional | Enables the YouTube trending section.                                                                                                |
+| `YOUTUBE_API_KEY`                               | optional | Enables the YouTube section in Discover.                                                                                             |
 | `LINK_PREVIEW_API_URL` / `LINK_PREVIEW_API_KEY` | optional | Link-preview provider. Leave the key empty to disable lookups.                                                                       |
 | `LINK_PREVIEW_DAILY_LIMIT`                      | no       | Maximum provider requests per rolling 24 hours. Default 100.                                                                         |
 | `STORAGE_DRIVER`                                | yes      | Storage backend. `local` writes files under `STORAGE_DIR`.                                                                           |
@@ -344,7 +345,7 @@ Authentication:
 | Users            | `GET /users/:username`, `GET /users/search`, `PATCH /users/me`, `GET /users/:username/{posts,followers,following}`, `POST / DELETE /users/:username/{follow,block}`, `GET /users/me/blocked`, `GET /users/deleted`                                                                                           |
 | Buzz             | `GET /feed`, `POST /posts`, `GET / PATCH / DELETE /posts/:id`, `POST /posts/:id/vote`, `GET / POST /posts/:id/replies`, `DELETE /replies/:id`                                                                                                                                                                |
 | Moderation       | `POST /posts/:id/report`, `GET /appeals/:token`, `POST /appeals/:token`                                                                                                                                                                                                                                      |
-| External content | `GET /news`, `GET /news/:section`, `GET /events`, `GET /events/:section`, `GET /trending`, `GET /trending/:section`, `GET /podcasts`, `GET /podcasts/:section`                                                                                                                                               |
+| External content | `GET /content/:tab`, `GET /content/:tab/:section` (add `?q=` to the first for title search)                                                                                                                                                                                                                  |
 | Notifications    | `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `DELETE /notifications/:id`                                                                                                                                                         |
 | Settings         | `GET /settings`, `PATCH /settings`                                                                                                                                                                                                                                                                           |
 | Media            | `GET /media/avatars/:id`                                                                                                                                                                                                                                                                                     |
@@ -360,15 +361,40 @@ List endpoints return `{ "data": [...], "meta": { ... } }`; single resources ret
 
 ## 12. External integrations
 
-### Work without any API key
+### What is fetched
 
-- News sections (RSS/Atom): The Verge, TechCrunch, The Register, Hugging Face Blog, arXiv,
-  BleepingComputer, The Hacker News, OpenAI, Google Developers, Microsoft DevBlogs, Cloudflare,
-  AWS, Netflix TechBlog, Google Cloud, Google News India, Inc42.
-- Events: a hackathon feed, LeetCode, CodeChef, Codeforces, CTFtime.
-- Trending: GitHub repositories, Hugging Face models and datasets, Papers with Code.
-- Podcasts: The Changelog, freeCodeCamp, Software Engineering Daily, InfoQ, Syntax. Each feed is
-  read only far enough to collect its newest 20 episodes.
+Every tab is a group of sections, and every section is a group of sources. Adding a source means
+adding one entry to `src/modules/external/sources/feeds.ts` (or a dedicated adapter) that writes
+into an existing tab and section.
+
+| Tab               | Section               | Sources                                                                                                                            |
+| ----------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Discover**      | Hackathons            | Brabble                                                                                                                            |
+|                   | Coding Contests       | LeetCode, CodeChef, Codeforces (their own APIs)                                                                                    |
+|                   | CTF                   | CTFtime                                                                                                                            |
+|                   | YouTube               | Trending Science & Technology for US, IN, GB, CA, AU and SG, merged into one list, de-duplicated, clips under five minutes dropped |
+|                   | Open Source Trends    | GitHub repository search                                                                                                           |
+|                   | Hugging Face          | Trending models and most-downloaded datasets                                                                                       |
+|                   | Podcasts              | The Changelog, Software Engineering Daily, Software Engineering Radio, InfoQ, freeCodeCamp, Syntax                                 |
+| **Technology**    | News                  | The Verge, TechCrunch, The Register, Ars Technica, MIT Technology Review, IEEE Spectrum, 404 Media                                 |
+|                   | Communities           | Hacker News, Lobsters, The New Stack, Stack Overflow Blog                                                                          |
+|                   | Indian Tech           | Google News India, Inc42, YourStory, Entrackr                                                                                      |
+| **Development**   | Software Architecture | Martin Fowler, The Pragmatic Engineer, Netflix TechBlog                                                                            |
+|                   | Developer Platforms   | Cloudflare, Google Cloud, AWS What's New, Microsoft DevBlogs, Google Developers, NVIDIA                                            |
+|                   | AI Engineering        | OpenAI, Hugging Face Blog, Simon Willison, AWS Machine Learning                                                                    |
+|                   | Research Labs         | Google DeepMind, Google Research, Microsoft Research, Apple Machine Learning, BAIR, The Gradient                                   |
+|                   | Research Papers       | arXiv (cs.AI, cs.LG, cs.CL, cs.CV) and Papers with Code                                                                            |
+| **Cybersecurity** | News                  | BleepingComputer, The Hacker News, Krebs on Security                                                                               |
+|                   | Threat Intelligence   | Cisco Talos, Palo Alto Unit 42, Google Project Zero, SANS Internet Storm Center                                                    |
+|                   | Advisories            | CISA, CERT/CC                                                                                                                      |
+
+Section limits: **Discover 30**, **Technology 60**, **Development 60**, **Cybersecurity 40**.
+The worker keeps the newest items per section, prunes the rest, and refreshes each tab on its own
+schedule (Discover and Technology every 30 minutes, Development hourly, Cybersecurity every 30
+minutes).
+
+Feeds are parsed as RSS 2.0, Atom or RDF. Titles and descriptions wrapped in `CDATA` are unwrapped
+and stripped of markup, and large feeds are cut to their newest entries before parsing.
 
 ### Need a key or account
 
@@ -376,14 +402,14 @@ List endpoints return `{ "data": [...], "meta": { ... } }`; single resources ret
 | ----------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Report moderation | `OPENAI_API_KEY`       | Reports are recorded, the case stays `PROVIDER_FAILED`, the post stays visible and the job retries. Nothing is deleted. |
 | Post editing      | `OPENAI_API_KEY`       | Edits are refused with HTTP 503, because an edited post must pass a content check before it becomes visible.            |
-| YouTube trending  | `YOUTUBE_API_KEY`      | The YouTube source records a failure and the section is hidden when empty.                                              |
+| YouTube           | `YOUTUBE_API_KEY`      | The YouTube source records a failure and the section is hidden when empty.                                              |
 | Email             | SMTP settings          | `EMAIL_TRANSPORT=json` records deliveries without sending.                                                              |
 | Link previews     | `LINK_PREVIEW_API_KEY` | Previews are skipped; feed metadata is used and missing fields stay empty.                                              |
 
 ### Link previews (linkpreview.net)
 
 News uses feed metadata first. A preview is requested **only** when a feed item is missing its
-summary or its image, and only for the news module — never for Buzz posts.
+summary or its image, and only for article sections — never for Buzz posts.
 
 1. Create a free account at <https://www.linkpreview.net/> and copy the API key.
 2. Set it in `.env`:
@@ -394,7 +420,7 @@ LINK_PREVIEW_API_KEY=your-key
 LINK_PREVIEW_DAILY_LIMIT=100
 ```
 
-3. Restart the worker so the next news refresh picks it up.
+3. Restart the worker so the next refresh picks it up.
 
 How the integration behaves:
 
@@ -519,7 +545,7 @@ backend/
 | Tests refuse to run                                 | The test database name must end with `_test`. Check `DATABASE_URL`/`TEST_DATABASE_URL`.                            |
 | `/api/v1/health` shows `worker: down`               | Start `npm run dev:worker`.                                                                                        |
 | No emails arrive                                    | `EMAIL_TRANSPORT=json` does not send. Configure SMTP or check `EmailDelivery` rows.                                |
-| News/trending sections are empty                    | The worker has not refreshed yet. Wait for the first scheduled run or force a refresh from the admin API.          |
+| A content section is empty                          | The worker has not refreshed yet. Wait for the first scheduled run or force a refresh from the admin console.      |
 | Editing a post returns 503                          | `OPENAI_API_KEY` is not configured; edits require a content check.                                                 |
 | `EADDRINUSE :4000`                                  | Another process uses the port. Change `API_PORT` or stop the other process.                                        |
 
@@ -527,8 +553,8 @@ backend/
 
 ## 16. Production checklist
 
-A complete, copy-paste walkthrough for a single Lightsail instance is in
-[`docs/deploy-aws-lightsail.md`](docs/deploy-aws-lightsail.md).
+The release-specific command sheet lives beside the repositories, in
+`devhive/DEPLOYMENT_COMMANDS.txt`.
 
 Everything below is configuration. No code changes are needed when the domain changes.
 

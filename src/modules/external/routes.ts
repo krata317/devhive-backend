@@ -1,101 +1,127 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import type { SourceKind } from '@prisma/client';
 import { z } from 'zod';
 import { sendData, sendPage } from '../../lib/http.js';
 import { prisma } from '../../lib/prisma.js';
-import {
-  EVENT_SECTIONS,
-  NEWS_SECTIONS,
-  PODCAST_SECTIONS,
-  TRENDING_SECTIONS,
-} from '../../config/constants.js';
 import { loadSectionSummaries, paginateSection } from './service.js';
+import { tabBySlug, type TabDefinition } from './sections.js';
 import type { AppInstance } from '../../types.js';
 
 const querySchema = z.object({
   cursor: z.string().max(512).optional(),
-  limit: z.coerce.number().int().min(1).max(40).optional(),
+  limit: z.coerce.number().int().min(1).max(60).optional(),
 });
 
-type OrderField = 'newsOrder' | 'eventsOrder' | 'trendingOrder';
+const tabQuerySchema = z.object({
+  /** Title search across every section in the tab. */
+  q: z.string().trim().max(120).optional(),
+  preview: z.coerce.number().int().min(1).max(60).optional(),
+});
 
-const sectionOrder = async (
-  userId: string | undefined,
-  field: OrderField,
-  fallback: readonly string[],
-): Promise<string[]> => {
-  if (!userId) return [...fallback];
+/**
+ * The reader's section order for a tab, falling back to the declared order. Unknown keys are
+ * dropped and missing ones are appended, so a stale preference can never hide a section.
+ */
+const sectionOrder = async (userId: string | undefined, tab: TabDefinition): Promise<string[]> => {
+  const fallback = tab.sections.map((section) => section.key);
+  if (!userId) return fallback;
+
   const settings = await prisma.userSettings.findUnique({
     where: { userId },
-    select: { newsOrder: true, eventsOrder: true, trendingOrder: true },
+    select: { sectionOrder: true },
   });
-  const order = settings?.[field];
-  if (!order || order.length === 0) return [...fallback];
+
+  const stored = settings?.sectionOrder;
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return fallback;
+
+  const requested = (stored as Record<string, unknown>)[tab.slug];
+  if (!Array.isArray(requested)) return fallback;
+
   const allowed = new Set(fallback);
-  const filtered = order.filter((section) => allowed.has(section));
+  const filtered = requested.filter(
+    (section): section is string => typeof section === 'string' && allowed.has(section),
+  );
   for (const section of fallback) {
     if (!filtered.includes(section)) filtered.push(section);
   }
   return filtered;
 };
 
-const registerSectionRoutes = (
-  app: AppInstance,
-  options: {
-    kind: SourceKind;
-    basePath: string;
-    tag: string;
-    sections: readonly string[];
-    initialCount: number;
-    orderField?: OrderField;
-  },
-): void => {
+const notFound = (message: string) => ({
+  error: { code: 'NOT_FOUND', message },
+});
+
+const registerTabRoutes = (app: AppInstance): void => {
   app.get(
-    options.basePath,
+    '/content/:tab',
     {
       preHandler: app.optionalAuthenticate,
       schema: {
-        tags: [options.tag],
-        summary: `Cached ${options.tag.toLowerCase()} sections`,
+        tags: ['Content'],
+        summary: 'Sections and preview items for one tab',
+        params: z.object({ tab: z.string().max(40) }),
+        querystring: tabQuerySchema,
       },
     },
     async (request, reply) => {
-      const order = options.orderField
-        ? await sectionOrder(request.auth?.user.id, options.orderField, options.sections)
-        : [...options.sections];
+      const tab = tabBySlug(request.params.tab);
+      if (!tab) return reply.code(404).send(notFound('Unknown tab'));
 
-      const sections = await loadSectionSummaries({
-        kind: options.kind,
+      const query = request.query.q?.trim();
+      const order = await sectionOrder(request.auth?.user.id, tab);
+      const preview = request.query.preview ?? (query ? 20 : 6);
+
+      const summaries = await loadSectionSummaries({
+        kind: tab.kind,
         sections: order,
-        limit: options.initialCount,
+        limit: preview,
+        query,
       });
 
-      return sendData(reply, { sections });
+      const definitions = new Map(tab.sections.map((section) => [section.key, section]));
+
+      return sendData(reply, {
+        tab: { slug: tab.slug, label: tab.label, description: tab.description },
+        sections: summaries.flatMap((summary) => {
+          const definition = definitions.get(summary.section);
+          if (!definition) return [];
+          return [
+            {
+              key: definition.key,
+              label: definition.label,
+              description: definition.description,
+              presentation: definition.presentation,
+              total: summary.total,
+              hasMore: summary.hasMore,
+              items: summary.items,
+            },
+          ];
+        }),
+      });
     },
   );
 
   app.get(
-    `${options.basePath}/:section`,
+    '/content/:tab/:section',
     {
       preHandler: app.optionalAuthenticate,
       schema: {
-        tags: [options.tag],
-        summary: `Paginated ${options.tag.toLowerCase()} items for one section`,
-        params: z.object({ section: z.string() }),
+        tags: ['Content'],
+        summary: 'Paginated items for one section of a tab',
+        params: z.object({ tab: z.string().max(40), section: z.string().max(60) }),
         querystring: querySchema,
       },
     },
     async (request, reply) => {
-      if (!options.sections.includes(request.params.section)) {
-        return reply.code(404).send({
-          error: { code: 'NOT_FOUND', message: 'Unknown section' },
-        });
-      }
+      const tab = tabBySlug(request.params.tab);
+      if (!tab) return reply.code(404).send(notFound('Unknown tab'));
 
-      const limit = request.query.limit ?? options.initialCount;
+      const definition = tab.sections.find((section) => section.key === request.params.section);
+      if (!definition) return reply.code(404).send(notFound('Unknown section'));
+
+      const limit = request.query.limit ?? 12;
       const page = await paginateSection({
-        kind: options.kind,
-        section: request.params.section,
+        kind: tab.kind,
+        section: definition.key,
         limit,
         cursor: request.query.cursor,
       });
@@ -111,38 +137,5 @@ const registerSectionRoutes = (
 };
 
 export const externalRoutes: FastifyPluginAsyncZod = async (app) => {
-  registerSectionRoutes(app, {
-    kind: 'NEWS',
-    basePath: '/news',
-    tag: 'News',
-    sections: NEWS_SECTIONS,
-    initialCount: 3,
-    orderField: 'newsOrder',
-  });
-
-  registerSectionRoutes(app, {
-    kind: 'EVENT',
-    basePath: '/events',
-    tag: 'Events',
-    sections: EVENT_SECTIONS,
-    initialCount: 5,
-    orderField: 'eventsOrder',
-  });
-
-  registerSectionRoutes(app, {
-    kind: 'TRENDING',
-    basePath: '/trending',
-    tag: 'Trending',
-    sections: TRENDING_SECTIONS,
-    initialCount: 4,
-    orderField: 'trendingOrder',
-  });
-
-  registerSectionRoutes(app, {
-    kind: 'PODCAST',
-    basePath: '/podcasts',
-    tag: 'Podcasts',
-    sections: PODCAST_SECTIONS,
-    initialCount: 4,
-  });
+  registerTabRoutes(app);
 };

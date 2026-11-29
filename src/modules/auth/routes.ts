@@ -25,6 +25,7 @@ import { listSessions, revokeAllSessions, revokeSession } from './session.js';
 import { prisma } from '../../lib/prisma.js';
 import { toPublicAuthor } from '../users/serialize.js';
 import { getBanState } from '../moderation/penalties.js';
+import { normalizeSectionOrder } from '../external/sections.js';
 import { countVisiblePosts } from '../posts/service.js';
 
 const emailSchema = z.string().trim().toLowerCase().email().max(254);
@@ -228,9 +229,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
           ? {
               displayMode: settings.displayMode,
               accentColor: settings.accentColor,
-              newsOrder: settings.newsOrder,
-              eventsOrder: settings.eventsOrder,
-              trendingOrder: settings.trendingOrder,
+              sectionOrder: normalizeSectionOrder(settings.sectionOrder),
               profileVisibility: settings.profileVisibility,
               notificationPrefs: settings.notificationPrefs,
             }

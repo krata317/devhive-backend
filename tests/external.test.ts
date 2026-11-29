@@ -4,7 +4,7 @@ import { resetDatabase } from './setup.js';
 import { parseFeed } from '../src/modules/external/feed.js';
 import { refreshSource, paginateSection, ensureSources } from '../src/modules/external/service.js';
 import { assertPublicHttpUrl } from '../src/lib/ssrf.js';
-import { getApp } from './helpers/app.js';
+import { bearer, createUser, getApp } from './helpers/app.js';
 import type { RawExternalItem, SourceAdapter } from '../src/modules/external/types.js';
 
 const RSS = `<?xml version="1.0" encoding="UTF-8"?>
@@ -48,8 +48,8 @@ const ATOM = `<?xml version="1.0" encoding="utf-8"?>
 const adapterWith = (items: RawExternalItem[]): SourceAdapter => ({
   key: 'fake-source',
   name: 'Fake source',
-  kind: 'NEWS',
-  section: 'trending',
+  kind: 'TECHNOLOGY',
+  section: 'news',
   url: 'https://example.com/feed',
   fetchItems: async () => items,
 });
@@ -252,13 +252,13 @@ describe('external content', () => {
     await refreshSource(adapterWith(items), { force: true });
 
     const first = await paginateSection({
-      kind: 'NEWS',
-      section: 'trending',
+      kind: 'TECHNOLOGY',
+      section: 'news',
       limit: 4,
     });
     const again = await paginateSection({
-      kind: 'NEWS',
-      section: 'trending',
+      kind: 'TECHNOLOGY',
+      section: 'news',
       limit: 4,
     });
 
@@ -273,8 +273,8 @@ describe('external content', () => {
     expect(first.hasMore).toBe(true);
 
     const second = await paginateSection({
-      kind: 'NEWS',
-      section: 'trending',
+      kind: 'TECHNOLOGY',
+      section: 'news',
       limit: 4,
       cursor: first.nextCursor ?? undefined,
     });
@@ -292,7 +292,7 @@ describe('external content', () => {
       data: [
         {
           sourceKey: 'ctftime',
-          kind: 'EVENT',
+          kind: 'DISCOVER',
           section: 'ctf',
           externalId: 'ctftime:finished',
           title: 'Finished CTF',
@@ -302,7 +302,7 @@ describe('external content', () => {
         },
         {
           sourceKey: 'ctftime',
-          kind: 'EVENT',
+          kind: 'DISCOVER',
           section: 'ctf',
           externalId: 'ctftime:upcoming',
           title: 'Upcoming CTF',
@@ -312,7 +312,7 @@ describe('external content', () => {
         },
         {
           sourceKey: 'ctftime',
-          kind: 'EVENT',
+          kind: 'DISCOVER',
           section: 'ctf',
           externalId: 'ctftime:ongoing',
           title: 'Ongoing CTF',
@@ -324,7 +324,7 @@ describe('external content', () => {
     });
 
     const page = await paginateSection({
-      kind: 'EVENT',
+      kind: 'DISCOVER',
       section: 'ctf',
       limit: 5,
     });
@@ -335,7 +335,7 @@ describe('external content', () => {
 
   it('omits sections with no cached items', async () => {
     const app = await getApp();
-    const response = await app.inject({ method: 'GET', url: '/api/v1/news' });
+    const response = await app.inject({ method: 'GET', url: '/api/v1/content/technology' });
     expect(response.statusCode).toBe(200);
     expect(response.json().data.sections).toEqual([]);
   });
@@ -344,8 +344,8 @@ describe('external content', () => {
     await prisma.externalItem.createMany({
       data: Array.from({ length: 6 }, (_, index) => ({
         sourceKey: 'theverge',
-        kind: 'NEWS' as const,
-        section: 'trending',
+        kind: 'TECHNOLOGY' as const,
+        section: 'news',
         externalId: `theverge:${index}`,
         title: `Article ${index}`,
         url: `https://example.com/article-${index}`,
@@ -354,7 +354,10 @@ describe('external content', () => {
     });
 
     const app = await getApp();
-    const list = await app.inject({ method: 'GET', url: '/api/v1/news/trending?limit=3' });
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology/news?limit=3',
+    });
     expect(list.statusCode).toBe(200);
     expect(list.json().data.length).toBe(3);
     expect(list.json().meta.total).toBe(6);
@@ -364,13 +367,16 @@ describe('external content', () => {
     expect(cursor).toBeTruthy();
     const next = await app.inject({
       method: 'GET',
-      url: `/api/v1/news/trending?limit=3&cursor=${encodeURIComponent(cursor)}`,
+      url: `/api/v1/content/technology/news?limit=3&cursor=${encodeURIComponent(cursor)}`,
     });
     expect(next.statusCode).toBe(200);
     const ids = [...list.json().data, ...next.json().data].map((item: { id: string }) => item.id);
     expect(new Set(ids).size).toBe(6);
 
-    const unknown = await app.inject({ method: 'GET', url: '/api/v1/news/nonsense' });
+    const unknown = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology/nonsense',
+    });
     expect(unknown.statusCode).toBe(404);
   });
 
@@ -484,5 +490,142 @@ describe('external content', () => {
     expect(parsed.origin).toBe('https://api.linkpreview.net');
     expect(parsed.searchParams.get('q')).toBe('https://example.com/article?id=1');
     expect(request.headers['x-linkpreview-api-key']).toBe('test-api-key');
+  });
+});
+
+describe('content tabs', () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  it('serves section metadata and only non-empty sections', async () => {
+    await prisma.externalItem.createMany({
+      data: [
+        {
+          sourceKey: 'theverge',
+          kind: 'TECHNOLOGY',
+          section: 'news',
+          externalId: 'theverge:one',
+          title: 'A news story',
+          url: 'https://example.com/news-one',
+          publishedAt: new Date(),
+        },
+        {
+          sourceKey: 'hackernews',
+          kind: 'TECHNOLOGY',
+          section: 'communities',
+          externalId: 'hackernews:one',
+          title: 'A community thread',
+          url: 'https://example.com/community-one',
+          publishedAt: new Date(),
+        },
+      ],
+    });
+
+    const app = await getApp();
+    const response = await app.inject({ method: 'GET', url: '/api/v1/content/technology' });
+    expect(response.statusCode).toBe(200);
+
+    const data = response.json().data as {
+      tab: { slug: string; label: string };
+      sections: Array<{ key: string; label: string; presentation: string }>;
+    };
+
+    expect(data.tab).toEqual({
+      slug: 'technology',
+      label: 'Technology',
+      description: expect.any(String),
+    });
+    expect(data.sections.map((section) => section.key)).toEqual(['news', 'communities']);
+    expect(data.sections[0]).toMatchObject({
+      label: 'News',
+      presentation: 'article',
+    });
+  });
+
+  it('searches titles across every section in a tab', async () => {
+    await prisma.externalItem.createMany({
+      data: [
+        {
+          sourceKey: 'theverge',
+          kind: 'TECHNOLOGY',
+          section: 'news',
+          externalId: 'theverge:quantum',
+          title: 'Quantum chip breaks a record',
+          url: 'https://example.com/quantum',
+          publishedAt: new Date(),
+        },
+        {
+          sourceKey: 'hackernews',
+          kind: 'TECHNOLOGY',
+          section: 'communities',
+          externalId: 'hackernews:quantum',
+          title: 'Ask HN: quantum computing careers',
+          url: 'https://example.com/ask-quantum',
+          publishedAt: new Date(),
+        },
+        {
+          sourceKey: 'theverge',
+          kind: 'TECHNOLOGY',
+          section: 'news',
+          externalId: 'theverge:other',
+          title: 'A different story',
+          url: 'https://example.com/other',
+          publishedAt: new Date(),
+        },
+      ],
+    });
+
+    const app = await getApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology?q=quantum',
+    });
+
+    expect(response.statusCode).toBe(200);
+    const sections = response.json().data.sections as Array<{
+      key: string;
+      items: Array<{ title: string }>;
+    }>;
+
+    expect(sections.map((section) => section.key)).toEqual(['news', 'communities']);
+    expect(sections.flatMap((section) => section.items.map((item) => item.title))).toEqual([
+      'Quantum chip breaks a record',
+      'Ask HN: quantum computing careers',
+    ]);
+  });
+
+  it('applies a saved section order for the tab', async () => {
+    await prisma.externalItem.createMany({
+      data: ['news', 'communities', 'indian-tech'].map((section, index) => ({
+        sourceKey: `source-${section}`,
+        kind: 'TECHNOLOGY' as const,
+        section,
+        externalId: `item-${section}`,
+        title: `Story in ${section}`,
+        url: `https://example.com/${section}`,
+        publishedAt: new Date(Date.now() - index * 1000),
+      })),
+    });
+
+    const app = await getApp();
+    const user = await createUser({ username: 'orderreader' });
+
+    const update = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/settings',
+      headers: bearer(user.token),
+      payload: { sectionOrder: { technology: ['indian-tech', 'news', 'communities'] } },
+    });
+    expect(update.statusCode).toBe(200);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology',
+      headers: bearer(user.token),
+    });
+    expect(response.statusCode).toBe(200);
+    const sections = response.json().data.sections as Array<{ key: string }>;
+    expect(sections.map((section) => section.key)).toEqual(['indian-tech', 'news', 'communities']);
   });
 });

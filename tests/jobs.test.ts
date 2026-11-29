@@ -47,9 +47,10 @@ describe('background jobs', () => {
     const names = schedules.map((schedule) => schedule.name);
 
     const scheduledQueues = [
-      QUEUE.newsRefresh,
-      QUEUE.eventsRefresh,
-      QUEUE.trendingRefresh,
+      QUEUE.discoverRefresh,
+      QUEUE.technologyRefresh,
+      QUEUE.developmentRefresh,
+      QUEUE.cybersecurityRefresh,
       QUEUE.moderationExpireAppeals,
       QUEUE.accountDeletionPurge,
       QUEUE.notificationCleanup,
@@ -64,6 +65,14 @@ describe('background jobs', () => {
 
     const duplicates = names.filter((name, index) => names.indexOf(name) !== index);
     expect(duplicates).toEqual([]);
+  });
+
+  it('removes schedules left by the previous content structure', async () => {
+    await boss.schedule('news.refresh', '*/30 * * * *', {}, { tz: 'UTC' });
+    await registerSchedules(boss);
+
+    const names = (await boss.getSchedules()).map((schedule) => schedule.name);
+    expect(names).not.toContain('news.refresh');
   });
 
   it('persists a job and exposes it to a consumer', async () => {
