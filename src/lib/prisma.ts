@@ -12,6 +12,3 @@ export const prisma =
 if (!env.isProduction) {
   globalForPrisma.prisma = prisma;
 }
-
-export type Db = PrismaClient;
-export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];

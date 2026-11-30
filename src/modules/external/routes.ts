@@ -15,6 +15,8 @@ const tabQuerySchema = z.object({
   /** Title search across every section in the tab. */
   q: z.string().trim().max(120).optional(),
   preview: z.coerce.number().int().min(1).max(60).optional(),
+  /** Comma-separated section keys. A rail that shows three headlines should not download a tab. */
+  sections: z.string().trim().max(200).optional(),
 });
 
 /**
@@ -72,11 +74,21 @@ const registerTabRoutes = (app: AppInstance): void => {
 
       const query = request.query.q?.trim();
       const order = await sectionOrder(request.auth?.user.id, tab);
-      const preview = request.query.preview ?? (query ? 20 : tab.preview);
+      // A search widens the preview so a match near the end of a section is still found.
+      const preview = request.query.preview ?? (query ? 50 : tab.preview);
+
+      const requested = request.query.sections
+        ?.split(',')
+        .map((section) => section.trim())
+        .filter(Boolean);
+      const sections =
+        requested && requested.length > 0
+          ? order.filter((section) => requested.includes(section))
+          : order;
 
       const summaries = await loadSectionSummaries({
         kind: tab.kind,
-        sections: order,
+        sections,
         limit: preview,
         query,
       });

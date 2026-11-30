@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError } from '../lib/errors.js';
 import { env } from '../config/env.js';
-import { ADMIN_SESSION_COOKIE } from '../config/constants.js';
+import { ADMIN_CSRF_COOKIE, ADMIN_SESSION_COOKIE } from '../config/constants.js';
 import { randomToken } from '../lib/crypto.js';
 import {
   resolveAdminSession,
@@ -41,7 +41,7 @@ export const registerAdminAuth = (app: FastifyInstance): void => {
     if (!resolved) throw new AppError('UNAUTHORIZED', 'Admin session expired');
 
     if (!bearer && UNSAFE_METHODS.has(request.method)) {
-      const csrfCookie = request.cookies?.['devhive_admin_csrf'];
+      const csrfCookie = request.cookies?.[ADMIN_CSRF_COOKIE];
       const csrfHeader = request.headers['x-csrf-token'];
       const provided = Array.isArray(csrfHeader) ? csrfHeader[0] : csrfHeader;
       if (!csrfCookie || !provided || !safeEqual(csrfCookie, provided)) {
@@ -61,7 +61,7 @@ export const setAdminCookies = (reply: import('fastify').FastifyReply, token: st
     path: '/',
     maxAge: 12 * 60 * 60,
   });
-  reply.setCookie('devhive_admin_csrf', randomToken(24), {
+  reply.setCookie(ADMIN_CSRF_COOKIE, randomToken(24), {
     httpOnly: false,
     secure: env.cookieSecure,
     sameSite: 'strict',
@@ -72,7 +72,7 @@ export const setAdminCookies = (reply: import('fastify').FastifyReply, token: st
 
 export const clearAdminCookies = (reply: import('fastify').FastifyReply): void => {
   reply.clearCookie(ADMIN_SESSION_COOKIE, { path: '/' });
-  reply.clearCookie('devhive_admin_csrf', { path: '/' });
+  reply.clearCookie(ADMIN_CSRF_COOKIE, { path: '/' });
 };
 
 export const requireAdmin = (request: FastifyRequest): AdminAuthContext => {

@@ -41,6 +41,27 @@ const toIsoDate = (value: unknown): Date | null => {
   return parseDate(value);
 };
 
+/**
+ * The hackathon feed appends its own metadata to every description, separated by a dot or a
+ * dash: "via Unstop - Registration closes Mon, 30 Nov 2026 18:30:00 GMT - Prize: 1L - Online".
+ * The card already shows the deadline in the reader's own timezone and the whole card is the
+ * link, so only the parts that tell the reader something are kept.
+ */
+const cleanHackathonSummary = (value: string | null | undefined): string | null => {
+  if (!value) return null;
+
+  const kept = value
+    .split(/\s+[·-]\s+/)
+    .map((part) => part.replace(/\s*:?\s*see listing\s*$/i, '').trim())
+    .filter((part) => part.length > 0)
+    .filter((part) => !/^registration (closes|deadline)\b/i.test(part))
+    .filter((part) => !/^listed on\b/i.test(part))
+    // "In person" with nothing after it is what remains once "see listing" is removed.
+    .filter((part) => !/^in person$/i.test(part));
+
+  return kept.length > 0 ? kept.join(' · ') : null;
+};
+
 const hackathonAdapter: SourceAdapter = {
   key: 'brabble-hackathons',
   name: 'Hackathons',
@@ -62,6 +83,7 @@ const hackathonAdapter: SourceAdapter = {
       const deadline = item.publishedAt ?? null;
       return {
         ...item,
+        summary: cleanHackathonSummary(item.summary),
         startsAt: deadline,
         endsAt: deadline,
         publishedAt: null,

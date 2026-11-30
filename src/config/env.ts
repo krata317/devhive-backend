@@ -103,5 +103,3 @@ export const env = {
   linkPreviewConfigured: Boolean(raw.LINK_PREVIEW_API_KEY),
   youtubeConfigured: Boolean(raw.YOUTUBE_API_KEY),
 } as const;
-
-export type Env = typeof env;

@@ -7,7 +7,7 @@ import {
   registerWorkers,
   writeHeartbeat,
 } from './jobs/worker.js';
-import { ensureSources } from './modules/external/service.js';
+import { ensureSources, pruneOrphanSources } from './modules/external/service.js';
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
@@ -18,6 +18,9 @@ const main = async (): Promise<void> => {
   await registerWorkers(boss);
   await registerSchedules(boss);
 
+  await pruneOrphanSources().catch((error: unknown) => {
+    logger.warn({ err: error }, 'could not prune orphaned sources');
+  });
   await ensureSources().catch((error: unknown) => {
     logger.warn({ err: error }, 'could not seed external sources');
   });

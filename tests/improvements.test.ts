@@ -589,7 +589,7 @@ describe('external content rules', () => {
     expect(sectionLimitFor('DISCOVER')).toBe(30);
     expect(sectionLimitFor('TECHNOLOGY')).toBe(60);
     expect(sectionLimitFor('DEVELOPMENT')).toBe(60);
-    expect(sectionLimitFor('CYBERSECURITY')).toBe(40);
+    expect(sectionLimitFor('SECURITY')).toBe(40);
   });
 
   it('parses ISO-8601 video durations', () => {

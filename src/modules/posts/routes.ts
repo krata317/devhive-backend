@@ -86,14 +86,13 @@ export const postRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/posts/:id',
     {
-      // A post body is only readable by a signed-in account. The public feed still exposes
-      // titles and excerpts so the landing page can preview the community.
-      preHandler: app.authenticate,
+      // Reading is public. A signed-in viewer additionally gets their own vote state and is
+      // subject to block rules; an anonymous one sees the post as the feed shows it.
+      preHandler: app.optionalAuthenticate,
       schema: { tags: ['Buzz'], summary: 'Post detail', params: idParam },
     },
     async (request, reply) => {
-      const auth = requireUser(request);
-      const post = await getPostForViewer(request.params.id, auth.user.id);
+      const post = await getPostForViewer(request.params.id, request.auth?.user.id ?? null);
       return sendData(reply, post);
     },
   );
@@ -155,12 +154,11 @@ export const postRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/posts/:id/replies',
     {
-      preHandler: app.authenticate,
+      preHandler: app.optionalAuthenticate,
       schema: { tags: ['Buzz'], summary: 'Nested replies for a post', params: idParam },
     },
     async (request, reply) => {
-      const auth = requireUser(request);
-      const replies = await listReplies(request.params.id, auth.user.id);
+      const replies = await listReplies(request.params.id, request.auth?.user.id ?? null);
       return sendData(reply, replies);
     },
   );

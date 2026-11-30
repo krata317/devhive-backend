@@ -10,7 +10,7 @@ export const QUEUE = {
   discoverRefresh: 'content.discover-refresh',
   technologyRefresh: 'content.technology-refresh',
   developmentRefresh: 'content.development-refresh',
-  cybersecurityRefresh: 'content.cybersecurity-refresh',
+  securityRefresh: 'content.security-refresh',
   accountDeletionPurge: 'account.deletion-purge',
   avatarBackfill: 'user.avatar-backfill',
   notificationCleanup: 'notification.cleanup',

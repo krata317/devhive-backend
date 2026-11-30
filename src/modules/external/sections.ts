@@ -1,4 +1,11 @@
-import type { SourceKind } from '@prisma/client';
+/**
+ * The four tabs. This list, and the tab definitions below, are the only place the hierarchy is
+ * declared: the database stores a plain string, so adding a tab is a change to this file rather
+ * than a migration. Sections follow the same rule — they are validated here, not by the schema.
+ */
+export const SOURCE_KINDS = ['DISCOVER', 'TECHNOLOGY', 'DEVELOPMENT', 'SECURITY'] as const;
+
+export type SourceKind = (typeof SOURCE_KINDS)[number];
 
 /**
  * How a section is rendered. Everything else about a section — fetching, ordering, pruning —
@@ -153,9 +160,9 @@ export const TABS: TabDefinition[] = [
     ],
   },
   {
-    kind: 'CYBERSECURITY',
-    slug: 'cybersecurity',
-    label: 'Cybersecurity',
+    kind: 'SECURITY',
+    slug: 'security',
+    label: 'Security',
     description: 'Breaches, advisories and the research that lands before the patch.',
     limit: 40,
     preview: 6,

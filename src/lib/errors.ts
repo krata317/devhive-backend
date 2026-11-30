@@ -47,8 +47,6 @@ export class AppError extends Error {
   }
 }
 
-export const unauthorized = (message = 'Authentication required') =>
-  new AppError('UNAUTHORIZED', message);
 export const forbidden = (message = 'You are not allowed to perform this action') =>
   new AppError('FORBIDDEN', message);
 export const notFound = (message = 'Resource not found') => new AppError('NOT_FOUND', message);

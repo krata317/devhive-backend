@@ -1,4 +1,4 @@
-import type { SourceKind } from '@prisma/client';
+import type { SourceKind } from './sections.js';
 import { feedAdapters } from './sources/feeds.js';
 import { eventAdapters } from './sources/events.js';
 import { trendingAdapters } from './sources/trending.js';

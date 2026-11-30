@@ -1,4 +1,4 @@
-import type { SourceKind } from '@prisma/client';
+import type { SourceKind } from './sections.js';
 
 export interface RawExternalItem {
   externalId: string;
@@ -62,23 +62,5 @@ export const safeUrl = (value: unknown): string | null => {
     return url.toString();
   } catch {
     return null;
-  }
-};
-
-export const platformFromUrl = (url: string): string => {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    if (host.includes('unstop')) return 'unstop';
-    if (host.includes('devpost')) return 'devpost';
-    if (host.includes('devfolio')) return 'devfolio';
-    if (host.includes('hackerearth')) return 'hackerearth';
-    if (host.includes('mlh')) return 'mlh';
-    if (host.includes('leetcode')) return 'leetcode';
-    if (host.includes('codechef')) return 'codechef';
-    if (host.includes('codeforces')) return 'codeforces';
-    if (host.includes('ctftime')) return 'ctftime';
-    return 'generic';
-  } catch {
-    return 'generic';
   }
 };

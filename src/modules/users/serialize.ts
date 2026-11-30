@@ -11,8 +11,6 @@ export const publicUserSelect = {
   createdAt: true,
 } satisfies Prisma.UserSelect;
 
-export type PublicUserRecord = Prisma.UserGetPayload<{ select: typeof publicUserSelect }>;
-
 export interface PublicAuthor {
   id: string | null;
   username: string | null;

@@ -60,13 +60,6 @@ enum EmailStatus {
   SIMULATED
 }
 
-enum SourceKind {
-  DISCOVER
-  TECHNOLOGY
-  DEVELOPMENT
-  CYBERSECURITY
-}
-
 enum AuditActor {
   ADMIN
   SYSTEM
@@ -495,10 +488,10 @@ model ExternalSource {
   id                  String     @id @default(cuid())
   key                 String     @unique
   name                String
-  kind                SourceKind
+  /** One of the tab kinds in modules/external/sections.ts. */
+  kind                String
   section             String
   url                 String
-  enabled             Boolean    @default(true)
   lastAttemptAt       DateTime?  @db.Timestamptz(3)
   lastSuccessAt       DateTime?  @db.Timestamptz(3)
   responseTimeMs      Int?
@@ -514,7 +507,8 @@ model ExternalSource {
 model ExternalItem {
   id          String     @id @default(cuid())
   sourceKey   String
-  kind        SourceKind
+  /** One of the tab kinds in modules/external/sections.ts. */
+  kind        String
   section     String
   externalId  String
   title       String

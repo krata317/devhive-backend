@@ -737,3 +737,75 @@ describe('tab previews', () => {
     expect(section?.items.every((item) => item.title.includes('Rust'))).toBe(true);
   });
 });
+
+describe('title search', () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  const seed = async () => {
+    await prisma.externalItem.createMany({
+      data: [
+        {
+          sourceKey: 'search',
+          kind: 'TECHNOLOGY' as const,
+          section: 'news',
+          externalId: 'search:percent',
+          title: 'Test coverage reached 100% across the board',
+          url: 'https://example.com/percent',
+          publishedAt: new Date(),
+        },
+        {
+          sourceKey: 'search',
+          kind: 'TECHNOLOGY' as const,
+          section: 'news',
+          externalId: 'search:postgres',
+          title: 'PostgreSQL 18 ships a new planner',
+          url: 'https://example.com/postgres',
+          publishedAt: new Date(Date.now() - 60_000),
+        },
+      ],
+    });
+  };
+
+  it('treats a SQL wildcard as a literal character', async () => {
+    await seed();
+    const app = await getApp();
+
+    // `%` alone has no word to search for, so it must match nothing rather than everything.
+    const bare = await app.inject({ method: 'GET', url: '/api/v1/content/technology?q=%25' });
+    expect(bare.statusCode).toBe(200);
+    expect(bare.json().data.sections).toHaveLength(0);
+
+    const literal = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology?q=100%25',
+    });
+    expect(literal.json().data.sections[0].items[0].title).toBe(
+      'Test coverage reached 100% across the board',
+    );
+  });
+
+  it('matches word prefixes and multiple words', async () => {
+    await seed();
+    const app = await getApp();
+
+    const prefix = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology?q=postg',
+    });
+    expect(prefix.json().data.sections[0].items[0].title).toBe('PostgreSQL 18 ships a new planner');
+
+    const twoWords = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology?q=postgres%20planner',
+    });
+    expect(twoWords.json().data.sections[0].total).toBe(1);
+
+    const miss = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology?q=postgres%20coverage',
+    });
+    expect(miss.json().data.sections).toHaveLength(0);
+  });
+});

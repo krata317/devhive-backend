@@ -4,6 +4,7 @@ export const SESSION_COOKIE = 'devhive_session';
 export const CSRF_COOKIE = 'devhive_csrf';
 export const CSRF_HEADER = 'x-csrf-token';
 export const ADMIN_SESSION_COOKIE = 'devhive_admin_session';
+export const ADMIN_CSRF_COOKIE = 'devhive_admin_csrf';
 
 export const SESSION_TTL_DAYS = 90;
 export const ADMIN_SESSION_TTL_HOURS = 12;

@@ -8,16 +8,37 @@ describe('read visibility', () => {
     await resetDatabase();
   });
 
-  it('requires an account to read a post body or its replies', async () => {
+  it('lets an anonymous reader read a post and its replies', async () => {
     const app = await getApp();
     const author = await createUser({ username: 'bodyauthor' });
-    const post = await createPost(app, author.token, { title: 'Body', text: 'not public' });
+    const post = await createPost(app, author.token, { title: 'Body', text: 'public now' });
+    await createReply(app, author.token, post.id, 'a reply');
 
     const detail = await app.inject({ method: 'GET', url: `/api/v1/posts/${post.id}` });
-    expect(detail.statusCode).toBe(401);
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().data.title).toBe('Body');
 
     const replies = await app.inject({ method: 'GET', url: `/api/v1/posts/${post.id}/replies` });
-    expect(replies.statusCode).toBe(401);
+    expect(replies.statusCode).toBe(200);
+    expect(replies.json().data).toHaveLength(1);
+  });
+
+  it('still refuses to write without an account', async () => {
+    const app = await getApp();
+
+    const post = await app.inject({
+      method: 'POST',
+      url: '/api/v1/posts',
+      payload: { title: 'Anonymous post', content: null },
+    });
+    expect(post.statusCode).toBe(401);
+
+    const vote = await app.inject({
+      method: 'POST',
+      url: '/api/v1/posts/anything/vote',
+      payload: { value: 1 },
+    });
+    expect(vote.statusCode).toBe(401);
   });
 
   it('requires an account to search for people', async () => {

@@ -50,7 +50,7 @@ describe('background jobs', () => {
       QUEUE.discoverRefresh,
       QUEUE.technologyRefresh,
       QUEUE.developmentRefresh,
-      QUEUE.cybersecurityRefresh,
+      QUEUE.securityRefresh,
       QUEUE.moderationExpireAppeals,
       QUEUE.accountDeletionPurge,
       QUEUE.notificationCleanup,

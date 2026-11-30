@@ -26,7 +26,9 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:validate": "prisma validate",
     "prisma:status": "prisma migrate status",
-    "admin:create": "tsx src/cli/admin-create.ts"
+    "admin:create": "tsx src/cli/admin-create.ts",
+    "e2e:prepare": "tsx scripts/e2e-prepare.ts",
+    "e2e:serve": "tsx scripts/e2e-prepare.ts && tsx src/server.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

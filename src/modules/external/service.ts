@@ -1,10 +1,10 @@
-import type { ExternalItem, SourceKind } from '@prisma/client';
+import { Prisma, type ExternalItem } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
 import { REFRESH_CONCURRENCY } from '../../config/constants.js';
 import { mapWithConcurrency } from '../../lib/concurrency.js';
 import { adaptersForKind, allAdapters } from './registry.js';
-import { isEventSection, sectionLimitFor, tabByKind } from './sections.js';
+import { isEventSection, sectionLimitFor, tabByKind, type SourceKind } from './sections.js';
 import {
   enrichItemsWithPreviews,
   getLinkPreview,
@@ -63,6 +63,20 @@ const sanitizeMetadata = (
   }
 
   return Object.keys(clean).length > 0 ? clean : undefined;
+};
+
+/**
+ * Removes cached rows that no longer have an adapter. Without this, deleting a source from the
+ * registry leaves its items in the cache forever: nothing refreshes them and nothing prunes them.
+ * Runs at worker start, where the registry is known to be complete.
+ */
+export const pruneOrphanSources = async (): Promise<void> => {
+  const keys = allAdapters.map((adapter) => adapter.key);
+  const items = await prisma.externalItem.deleteMany({ where: { sourceKey: { notIn: keys } } });
+  const sources = await prisma.externalSource.deleteMany({ where: { key: { notIn: keys } } });
+  if (items.count > 0 || sources.count > 0) {
+    logger.info({ items: items.count, sources: sources.count }, 'removed orphaned sources');
+  }
 };
 
 export interface SourceRefreshResult {
@@ -359,6 +373,57 @@ const isAfterCursor = (item: ExternalItem, cursor: SectionCursor, event: boolean
   return key < cursor.key || (key === cursor.key && item.id > cursor.id);
 };
 
+/**
+ * Turns free text into a tsquery that matches every word as a prefix, so results appear while
+ * the reader is still typing. Only letters and digits survive, which means a stray `%` or `'`
+ * is searched for literally instead of becoming SQL syntax.
+ */
+const toPrefixQuery = (term: string): string | null => {
+  const tokens = term
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu)
+    ?.slice(0, 8);
+  if (!tokens || tokens.length === 0) return null;
+  return tokens.map((token) => `${token}:*`).join(' & ');
+};
+
+/**
+ * Full-text search over titles, ranked by relevance. The index on
+ * `to_tsvector('english', "title")` is only used when the query repeats that expression exactly,
+ * so it is spelled out here rather than hidden behind a helper.
+ */
+const searchSectionItems = async (options: {
+  kind: SourceKind;
+  sections: readonly string[];
+  term: string;
+}): Promise<ExternalItem[]> => {
+  if (options.sections.length === 0) return [];
+
+  const tsquery = toPrefixQuery(options.term);
+  if (!tsquery) return [];
+
+  const ranked = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT "id"
+    FROM "ExternalItem"
+    WHERE "kind" = ${options.kind}
+      AND "section" IN (${Prisma.join(options.sections)})
+      AND to_tsvector('english', "title") @@ to_tsquery('english', ${tsquery})
+    ORDER BY ts_rank(to_tsvector('english', "title"), to_tsquery('english', ${tsquery})) DESC,
+             "publishedAt" DESC NULLS LAST,
+             "id" ASC
+  `);
+
+  if (ranked.length === 0) return [];
+
+  const ids = ranked.map((row) => row.id);
+  const items = await prisma.externalItem.findMany({ where: { id: { in: ids } } });
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return ids.flatMap((id) => {
+    const item = byId.get(id);
+    return item ? [item] : [];
+  });
+};
+
 export interface SectionSummary {
   section: string;
   total: number;
@@ -381,14 +446,23 @@ export const loadSectionSummaries = async (options: {
 
   const search = options.query?.trim();
 
-  const rows = await prisma.externalItem.findMany({
-    where: {
-      kind: options.kind,
-      section: { in: [...options.sections] },
-      ...(search ? { title: { contains: search, mode: 'insensitive' as const } } : {}),
-    },
-    orderBy: [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { startsAt: 'asc' }, { id: 'asc' }],
-  });
+  const rows = search
+    ? await searchSectionItems({
+        kind: options.kind,
+        sections: options.sections,
+        term: search,
+      })
+    : await prisma.externalItem.findMany({
+        where: {
+          kind: options.kind,
+          section: { in: [...options.sections] },
+        },
+        orderBy: [
+          { publishedAt: { sort: 'desc', nulls: 'last' } },
+          { startsAt: 'asc' },
+          { id: 'asc' },
+        ],
+      });
 
   const grouped = new Map<string, ExternalItem[]>();
   for (const row of rows) {

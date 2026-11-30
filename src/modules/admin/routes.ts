@@ -472,7 +472,6 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
           kind: source.kind,
           section: source.section,
           url: source.url,
-          enabled: source.enabled,
           lastAttemptAt: source.lastAttemptAt?.toISOString() ?? null,
           lastSuccessAt: source.lastSuccessAt?.toISOString() ?? null,
           responseTimeMs: source.responseTimeMs,

@@ -1,4 +1,4 @@
-import type { SourceKind } from '@prisma/client';
+import type { SourceKind } from '../sections.js';
 import { safeFetch } from '../../../lib/ssrf.js';
 import { parseFeed, sliceFeedXml } from '../feed.js';
 import type { RawExternalItem, SourceAdapter } from '../types.js';
@@ -369,26 +369,26 @@ export const FEED_SOURCES: FeedSourceConfig[] = [
     maxItems: 60,
   },
 
-  /* -------------------------------------------------------- Cybersecurity */
+  /* ------------------------------------------------------------- Security */
 
   {
     key: 'bleepingcomputer',
     name: 'BleepingComputer',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'news',
     url: 'https://www.bleepingcomputer.com/feed/',
   },
   {
     key: 'thehackernews',
     name: 'The Hacker News',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'news',
     url: 'https://feeds.feedburner.com/TheHackersNews',
   },
   {
     key: 'krebs',
     name: 'Krebs on Security',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'news',
     url: 'https://krebsonsecurity.com/feed/',
   },
@@ -396,28 +396,28 @@ export const FEED_SOURCES: FeedSourceConfig[] = [
   {
     key: 'talos',
     name: 'Cisco Talos',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'threat-intel',
     url: 'https://blog.talosintelligence.com/rss/',
   },
   {
     key: 'unit42',
     name: 'Palo Alto Unit 42',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'threat-intel',
     url: 'https://unit42.paloaltonetworks.com/feed/',
   },
   {
     key: 'projectzero',
     name: 'Google Project Zero',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'threat-intel',
     url: 'https://googleprojectzero.blogspot.com/feeds/posts/default',
   },
   {
     key: 'sans-isc',
     name: 'SANS Internet Storm Center',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'threat-intel',
     url: 'https://isc.sans.edu/rssfeed_full.xml',
   },
@@ -425,14 +425,14 @@ export const FEED_SOURCES: FeedSourceConfig[] = [
   {
     key: 'cisa',
     name: 'CISA Advisories',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'advisories',
     url: 'https://www.cisa.gov/cybersecurity-advisories/all.xml',
   },
   {
     key: 'certcc',
     name: 'CERT/CC Vulnerability Notes',
-    kind: 'CYBERSECURITY',
+    kind: 'SECURITY',
     section: 'advisories',
     url: 'https://www.kb.cert.org/vuls/atomfeed/',
   },

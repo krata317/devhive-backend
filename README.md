@@ -3,12 +3,16 @@
 The API and background worker behind **DevHive**, a quieter place to keep up with the work of
 building software.
 
-It covers accounts and sessions, profiles, Buzz threads, replies and votes; follows and blocking;
-report-driven moderation with appeals, warnings and bans; cached external content across four
-tabs; notifications; settings; the operator API; and the jobs that keep content fresh.
+It covers accounts and sessions, profiles, Buzz threads, replies and votes; follows and
+blocking; report-driven moderation with appeals, warnings and bans; external content across
+four tabs; notifications; settings; the operator API; and the jobs that keep content fresh.
 
 The website is the only client today. The API is client-agnostic: browsers authenticate with a
 cookie, and any other client can send the same session token as a bearer token.
+
+Reading is open. The feed, a post and its replies, profiles and the content tabs all answer
+without a session, which is what lets a link be shared with someone who has no account. Writing
+— posting, replying, voting, following, reporting, settings and notifications — needs one.
 
 This document covers local development and the production checklist.
 
@@ -367,32 +371,32 @@ Every tab is a group of sections, and every section is a group of sources. Addin
 adding one entry to `src/modules/external/sources/feeds.ts` (or a dedicated adapter) that writes
 into an existing tab and section.
 
-| Tab               | Section               | Sources                                                                                                                            |
-| ----------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **Discover**      | Hackathons            | Brabble                                                                                                                            |
-|                   | Coding Contests       | LeetCode, CodeChef, Codeforces (their own APIs)                                                                                    |
-|                   | CTF                   | CTFtime                                                                                                                            |
-|                   | YouTube               | Trending Science & Technology for US, IN, GB, CA, AU and SG, merged into one list, de-duplicated, clips under five minutes dropped |
-|                   | Open Source Trends    | GitHub repository search                                                                                                           |
-|                   | Hugging Face          | Trending models and most-downloaded datasets                                                                                       |
-|                   | Podcasts              | The Changelog, Software Engineering Daily, Software Engineering Radio, InfoQ, freeCodeCamp, Syntax                                 |
-| **Technology**    | News                  | The Verge, TechCrunch, The Register, Ars Technica, MIT Technology Review, IEEE Spectrum, 404 Media                                 |
-|                   | Communities           | Hacker News, Lobsters, The New Stack, Stack Overflow Blog                                                                          |
-|                   | Indian Tech           | Google News India, Inc42, YourStory, Entrackr                                                                                      |
-| **Development**   | Software Architecture | Martin Fowler, The Pragmatic Engineer, Netflix TechBlog                                                                            |
-|                   | Developer Platforms   | Cloudflare, Google Cloud, AWS What's New, Microsoft DevBlogs, Google Developers, NVIDIA                                            |
-|                   | AI Engineering        | OpenAI, Hugging Face Blog, Simon Willison, AWS Machine Learning                                                                    |
-|                   | Research Labs         | Google DeepMind, Google Research, Microsoft Research, Apple Machine Learning, BAIR, The Gradient                                   |
-|                   | Research Papers       | arXiv (cs.AI, cs.LG, cs.CL, cs.CV) and Papers with Code                                                                            |
-| **Cybersecurity** | News                  | BleepingComputer, The Hacker News, Krebs on Security                                                                               |
-|                   | Threat Intelligence   | Cisco Talos, Palo Alto Unit 42, Google Project Zero, SANS Internet Storm Center                                                    |
-|                   | Advisories            | CISA, CERT/CC                                                                                                                      |
+| Tab             | Section               | Sources                                                                                                                            |
+| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Discover**    | Hackathons            | Brabble                                                                                                                            |
+|                 | Coding Contests       | LeetCode, CodeChef, Codeforces (their own APIs)                                                                                    |
+|                 | CTF                   | CTFtime                                                                                                                            |
+|                 | YouTube               | Trending Science & Technology for US, IN, GB, CA, AU and SG, merged into one list, de-duplicated, clips under five minutes dropped |
+|                 | Open Source Trends    | GitHub repository search                                                                                                           |
+|                 | Hugging Face          | Trending models and most-downloaded datasets                                                                                       |
+|                 | Podcasts              | The Changelog, Software Engineering Daily, Software Engineering Radio, InfoQ, freeCodeCamp, Syntax                                 |
+| **Technology**  | News                  | The Verge, TechCrunch, The Register, Ars Technica, MIT Technology Review, IEEE Spectrum, 404 Media                                 |
+|                 | Communities           | Hacker News, Lobsters, The New Stack, Stack Overflow Blog                                                                          |
+|                 | Indian Tech           | Google News India, Inc42, YourStory, Entrackr                                                                                      |
+| **Development** | Software Architecture | Martin Fowler, The Pragmatic Engineer, Netflix TechBlog                                                                            |
+|                 | Developer Platforms   | Cloudflare, Google Cloud, AWS What's New, Microsoft DevBlogs, Google Developers, NVIDIA                                            |
+|                 | AI Engineering        | OpenAI, Hugging Face Blog, Simon Willison, AWS Machine Learning                                                                    |
+|                 | Research Labs         | Google DeepMind, Google Research, Microsoft Research, Apple Machine Learning, BAIR, The Gradient                                   |
+|                 | Research Papers       | arXiv (cs.AI, cs.LG, cs.CL, cs.CV) and Papers with Code                                                                            |
+| **Security**    | News                  | BleepingComputer, The Hacker News, Krebs on Security                                                                               |
+|                 | Threat Intelligence   | Cisco Talos, Palo Alto Unit 42, Google Project Zero, SANS Internet Storm Center                                                    |
+|                 | Advisories            | CISA, CERT/CC                                                                                                                      |
 
-Section limits: **Discover 30**, **Technology 60**, **Development 60**, **Cybersecurity 40**.
+Section limits: **Discover 30**, **Technology 60**, **Development 60**, **Security 40**.
 The tab endpoint previews five items per section in Discover and Development and six elsewhere;
-`?preview=` overrides that for any client, and `?q=` widens it to twenty while searching. The
+`?preview=` overrides that for any client, and `?q=` widens it to fifty while searching. The
 worker keeps the newest items per section, prunes the rest, and refreshes each tab on its own
-schedule (Discover and Technology every 30 minutes, Development hourly, Cybersecurity every 30
+schedule (Discover and Technology every 30 minutes, Development hourly, Security every 30
 minutes).
 
 Feeds are parsed as RSS 2.0, Atom or RDF. Titles and descriptions wrapped in `CDATA` are unwrapped

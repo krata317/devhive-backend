@@ -52,8 +52,8 @@ const QUEUE_OPTIONS: Record<string, PgBoss.Queue> = {
     retryBackoff: true,
     expireInSeconds: 600,
   },
-  [QUEUE.cybersecurityRefresh]: {
-    name: QUEUE.cybersecurityRefresh,
+  [QUEUE.securityRefresh]: {
+    name: QUEUE.securityRefresh,
     retryLimit: 2,
     retryDelay: 300,
     retryBackoff: true,
@@ -134,9 +134,9 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
     logger.info({ results }, 'development refresh finished');
   });
 
-  await boss.work(QUEUE.cybersecurityRefresh, { batchSize: 1 }, async () => {
-    const results = await refreshKind('CYBERSECURITY');
-    logger.info({ results }, 'cybersecurity refresh finished');
+  await boss.work(QUEUE.securityRefresh, { batchSize: 1 }, async () => {
+    const results = await refreshKind('SECURITY');
+    logger.info({ results }, 'security refresh finished');
   });
 
   await boss.work(QUEUE.moderationCaseRetention, { batchSize: 1 }, async () => {
@@ -203,7 +203,13 @@ export const writeHeartbeat = async (): Promise<void> => {
  * Queues from the previous content structure. Their schedules must be removed, otherwise they
  * keep creating jobs that no worker handles after this release.
  */
-const LEGACY_SCHEDULES = ['news.refresh', 'events.refresh', 'trending.refresh', 'podcast.refresh'];
+const LEGACY_SCHEDULES = [
+  'news.refresh',
+  'events.refresh',
+  'trending.refresh',
+  'podcast.refresh',
+  'content.cybersecurity-refresh',
+];
 
 export const registerSchedules = async (boss: PgBoss): Promise<void> => {
   for (const name of LEGACY_SCHEDULES) {
@@ -214,7 +220,7 @@ export const registerSchedules = async (boss: PgBoss): Promise<void> => {
     { name: QUEUE.discoverRefresh, cron: '*/30 * * * *' },
     { name: QUEUE.technologyRefresh, cron: '5,35 * * * *' },
     { name: QUEUE.developmentRefresh, cron: '10 * * * *' },
-    { name: QUEUE.cybersecurityRefresh, cron: '20,50 * * * *' },
+    { name: QUEUE.securityRefresh, cron: '20,50 * * * *' },
     { name: QUEUE.moderationExpireAppeals, cron: '*/15 * * * *' },
     { name: QUEUE.moderationCaseRetention, cron: '25 3 * * *' },
     { name: QUEUE.accountDeletionPurge, cron: '10 * * * *' },
