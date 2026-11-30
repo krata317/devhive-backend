@@ -389,7 +389,9 @@ into an existing tab and section.
 |                   | Advisories            | CISA, CERT/CC                                                                                                                      |
 
 Section limits: **Discover 30**, **Technology 60**, **Development 60**, **Cybersecurity 40**.
-The worker keeps the newest items per section, prunes the rest, and refreshes each tab on its own
+The tab endpoint previews five items per section in Discover and Development and six elsewhere;
+`?preview=` overrides that for any client, and `?q=` widens it to twenty while searching. The
+worker keeps the newest items per section, prunes the rest, and refreshes each tab on its own
 schedule (Discover and Technology every 30 minutes, Development hourly, Cybersecurity every 30
 minutes).
 

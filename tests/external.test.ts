@@ -595,6 +595,43 @@ describe('content tabs', () => {
     ]);
   });
 
+  it('serves each section once even if the stored order repeats one', async () => {
+    await prisma.externalItem.createMany({
+      data: ['news', 'communities'].map((section) => ({
+        sourceKey: `dupe-${section}`,
+        kind: 'TECHNOLOGY' as const,
+        section,
+        externalId: `dupe-${section}`,
+        title: `Story in ${section}`,
+        url: `https://example.com/${section}`,
+        publishedAt: new Date(),
+      })),
+    });
+
+    const app = await getApp();
+    const user = await createUser({ username: 'dupereader' });
+
+    // The API rejects duplicates on write, so this can only come from an older or edited row.
+    await prisma.userSettings.upsert({
+      where: { userId: user.id },
+      create: {
+        userId: user.id,
+        sectionOrder: { technology: ['news', 'news', 'communities'] },
+      },
+      update: { sectionOrder: { technology: ['news', 'news', 'communities'] } },
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/technology',
+      headers: bearer(user.token),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const sections = response.json().data.sections as Array<{ key: string }>;
+    expect(sections.map((section) => section.key)).toEqual(['news', 'communities']);
+  });
+
   it('applies a saved section order for the tab', async () => {
     await prisma.externalItem.createMany({
       data: ['news', 'communities', 'indian-tech'].map((section, index) => ({
@@ -627,5 +664,76 @@ describe('content tabs', () => {
     expect(response.statusCode).toBe(200);
     const sections = response.json().data.sections as Array<{ key: string }>;
     expect(sections.map((section) => section.key)).toEqual(['indian-tech', 'news', 'communities']);
+  });
+});
+
+describe('tab previews', () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  const rows = (kind: 'DISCOVER' | 'DEVELOPMENT' | 'TECHNOLOGY', section: string, prefix: string) =>
+    Array.from({ length: 8 }, (_, index) => ({
+      sourceKey: `${prefix}-source`,
+      kind,
+      section,
+      externalId: `${prefix}:${index}`,
+      title: `${prefix} item ${index}`,
+      url: `https://example.com/${prefix}/${index}`,
+      publishedAt: new Date(Date.now() - index * 1000),
+    }));
+
+  it('previews five items in Discover and Development, six in Technology', async () => {
+    await prisma.externalItem.createMany({
+      data: [
+        ...rows('DISCOVER', 'open-source', 'discover'),
+        ...rows('DEVELOPMENT', 'architecture', 'development'),
+        ...rows('TECHNOLOGY', 'news', 'technology'),
+      ],
+    });
+
+    const app = await getApp();
+
+    for (const [tab, expected] of [
+      ['discover', 5],
+      ['development', 5],
+      ['technology', 6],
+    ] as const) {
+      const response = await app.inject({ method: 'GET', url: `/api/v1/content/${tab}` });
+      expect(response.statusCode).toBe(200);
+      const [section] = response.json().data.sections as Array<{
+        items: unknown[];
+        hasMore: boolean;
+      }>;
+      expect(section?.items).toHaveLength(expected);
+      expect(section?.hasMore).toBe(true);
+    }
+  });
+
+  it('widens the preview while searching so a match is never hidden by the tab default', async () => {
+    await prisma.externalItem.createMany({
+      data: Array.from({ length: 12 }, (_, index) => ({
+        sourceKey: 'search-source',
+        kind: 'DISCOVER' as const,
+        section: 'open-source',
+        externalId: `search:${index}`,
+        title: index < 9 ? `Rust project ${index}` : `Go project ${index}`,
+        url: `https://example.com/search/${index}`,
+        publishedAt: new Date(Date.now() - index * 1000),
+      })),
+    });
+
+    const app = await getApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/content/discover?q=rust',
+    });
+
+    expect(response.statusCode).toBe(200);
+    const [section] = response.json().data.sections as Array<{
+      items: Array<{ title: string }>;
+    }>;
+    expect(section?.items).toHaveLength(9);
+    expect(section?.items.every((item) => item.title.includes('Rust'))).toBe(true);
   });
 });

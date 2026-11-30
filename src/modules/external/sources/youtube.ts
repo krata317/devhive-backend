@@ -117,12 +117,27 @@ const youtubeAdapter: SourceAdapter = {
       throw new Error('YOUTUBE_API_KEY is not configured');
     }
 
-    const batches = await mapWithConcurrency(REGIONS, 3, (region) => fetchRegion(region));
+    // A region can be missing from the chart (or throttled) without the section being wrong, so
+    // each region is settled independently and the section only fails when every one of them did.
+    const settled = await mapWithConcurrency(REGIONS, 3, async (region) => {
+      try {
+        return { items: await fetchRegion(region), error: null };
+      } catch (error) {
+        return { items: [], error: error instanceof Error ? error.message : 'unknown error' };
+      }
+    });
+
+    const failures = settled.filter((result) => result.error !== null);
+    if (failures.length === settled.length) {
+      throw new Error(`Every region failed: ${failures.map((result) => result.error).join('; ')}`);
+    }
 
     // One list across every region: duplicates collapse by video id, and the newest videos win.
     const merged = new Map<string, RawExternalItem>();
-    for (const item of batches.flat()) {
-      if (!merged.has(item.externalId)) merged.set(item.externalId, item);
+    for (const result of settled) {
+      for (const item of result.items) {
+        if (!merged.has(item.externalId)) merged.set(item.externalId, item);
+      }
     }
 
     return [...merged.values()]

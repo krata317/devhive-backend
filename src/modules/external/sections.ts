@@ -21,6 +21,8 @@ export interface TabDefinition {
   description: string;
   /** Maximum items kept per section in this tab. */
   limit: number;
+  /** Items previewed per section on the tab page, before the reader opens the section. */
+  preview: number;
   sections: SectionDefinition[];
 }
 
@@ -36,6 +38,7 @@ export const TABS: TabDefinition[] = [
     label: 'Discover',
     description: 'Hackathons, contests, open source and the shows worth your commute.',
     limit: 30,
+    preview: 5,
     sections: [
       {
         key: 'hackathons',
@@ -87,6 +90,7 @@ export const TABS: TabDefinition[] = [
     label: 'Technology',
     description: "The industry as it's being reported, and the people talking about it.",
     limit: 60,
+    preview: 6,
     sections: [
       {
         key: 'news',
@@ -114,6 +118,7 @@ export const TABS: TabDefinition[] = [
     label: 'Development',
     description: 'How systems are built, and what the people building them are learning.',
     limit: 60,
+    preview: 5,
     sections: [
       {
         key: 'architecture',
@@ -153,6 +158,7 @@ export const TABS: TabDefinition[] = [
     label: 'Cybersecurity',
     description: 'Breaches, advisories and the research that lands before the patch.',
     limit: 40,
+    preview: 6,
     sections: [
       {
         key: 'news',
@@ -176,8 +182,6 @@ export const TABS: TabDefinition[] = [
   },
 ];
 
-export const TAB_SLUGS = TABS.map((tab) => tab.slug);
-
 export const tabBySlug = (slug: string): TabDefinition | undefined =>
   TABS.find((tab) => tab.slug === slug);
 
@@ -194,10 +198,6 @@ export const isEventSection = (kind: SourceKind, section: string): boolean =>
   sectionOf(kind, section)?.presentation === 'event';
 
 export const sectionLimitFor = (kind: SourceKind): number => tabByKind(kind).limit;
-
-/** Default section order for a tab, used when a reader has not customised it. */
-export const defaultSectionOrder = (kind: SourceKind): string[] =>
-  tabByKind(kind).sections.map((section) => section.key);
 
 /**
  * Turns whatever is stored into a complete, valid order for every tab: unknown keys are dropped,

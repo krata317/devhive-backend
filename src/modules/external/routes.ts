@@ -37,9 +37,13 @@ const sectionOrder = async (userId: string | undefined, tab: TabDefinition): Pro
   if (!Array.isArray(requested)) return fallback;
 
   const allowed = new Set(fallback);
-  const filtered = requested.filter(
-    (section): section is string => typeof section === 'string' && allowed.has(section),
-  );
+  const filtered = [
+    ...new Set(
+      requested.filter(
+        (section): section is string => typeof section === 'string' && allowed.has(section),
+      ),
+    ),
+  ];
   for (const section of fallback) {
     if (!filtered.includes(section)) filtered.push(section);
   }
@@ -68,7 +72,7 @@ const registerTabRoutes = (app: AppInstance): void => {
 
       const query = request.query.q?.trim();
       const order = await sectionOrder(request.auth?.user.id, tab);
-      const preview = request.query.preview ?? (query ? 20 : 6);
+      const preview = request.query.preview ?? (query ? 20 : tab.preview);
 
       const summaries = await loadSectionSummaries({
         kind: tab.kind,
