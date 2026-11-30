@@ -45,7 +45,8 @@ export const TABS: TabDefinition[] = [
     label: 'Discover',
     description: 'Hackathons, contests, open source and the shows worth your commute.',
     limit: 30,
-    preview: 5,
+    // Four per section: with events two-up, that is two tidy rows before "View more".
+    preview: 4,
     sections: [
       {
         key: 'hackathons',

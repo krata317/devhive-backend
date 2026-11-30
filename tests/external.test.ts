@@ -683,7 +683,7 @@ describe('tab previews', () => {
       publishedAt: new Date(Date.now() - index * 1000),
     }));
 
-  it('previews five items in Discover and Development, six in Technology', async () => {
+  it('previews four items in Discover, five in Development, six in Technology', async () => {
     await prisma.externalItem.createMany({
       data: [
         ...rows('DISCOVER', 'open-source', 'discover'),
@@ -695,7 +695,7 @@ describe('tab previews', () => {
     const app = await getApp();
 
     for (const [tab, expected] of [
-      ['discover', 5],
+      ['discover', 4],
       ['development', 5],
       ['technology', 6],
     ] as const) {
